@@ -64,7 +64,7 @@ A filed or approved draft from the video agent becomes a video straight away (or
 ## Shipped and self-evolving
 
 - **Shipped** tab: every site, product and video that went out, with its link, status, YouTube views and Gumroad sales. Views are read from the public YouTube page every 6 hours (tap Check now to refresh). Sales come from your Gumroad token, if you added one.
-- **What is working**: each venture gets a verdict from real numbers: double down (sales, or 500+ views), keep testing, ship something, ship or drop (6+ pieces of work and nothing live), drop (live 14 days with under 100 views and no sales).
+- **What is working**: each venture gets a verdict from real numbers: double down (sales, or 500+ views), keep testing, ship something, ship or drop (6+ pieces of work and nothing live), drop (live 10 days with under 100 views and no sales; the city drops these by itself).
 - **Daily results review**: once a day, before the first shift, the manager reads the scoreboard and rewrites the playbook, gives each agent a coaching note, and drops ventures the numbers call dead. Guardrails: the safety rules and the money/accounts/legal gate live in code and cannot be changed; notes about spending, logins, accounts or skipping rules are thrown away; a venture is only dropped when its verdict says so; every review can be undone from the Shipped tab.
 
 ## Backup poster (Windsor.ai)
@@ -79,7 +79,7 @@ When vidIQ cannot post (YouTube's 3 uploads a day are used, out of credits, or n
 
 - New venture ideas arrive in **Needs you** with Accept and Decline. Nothing is built for an idea until you accept it. A declined idea is never proposed again.
 - **Auto-accept new ideas** (top of Needs you) starts ideas straight away, for when you are away.
-- Each accepted venture runs a 7-day sprint: a paid product, a live landing page and 2 videos. When all three are out it is marked launched (active). If it is not launched by day 7 it is dropped. The team works on at most 2 unlaunched ventures at a time and finishes them before starting new ones.
+- Each accepted venture runs a 5-day sprint: a paid product, a live landing page and 2 videos. When all three are out it is marked launched (active). If it is not launched by day 5 it is dropped. Once launched it gets 10 days of marketing (an article page and a video every shift, plus pins); with under 100 views and no sales by then it is dropped and the team proposes a new idea in a different niche. The team works on at most 2 unlaunched ventures at a time and finishes them before starting new ones.
 - Video posts never sit in Needs you while automatic posting is on. They show in Shipped with when they go out.
 
 ## Getting found

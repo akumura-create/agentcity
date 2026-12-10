@@ -126,7 +126,7 @@ test('a broken data file is never silently overwritten', () => {
 test('autopilot files safe drafts and holds anything that spends money or goes public', async () => {
   let n = 0;
   const { engine, dir } = setup(async ({ prompt }) => {
-    if (prompt.includes('"assignments"')) return JSON.stringify({ headline: 'h', assignments: [{ agent: 'scout', task: 'a' }, { agent: 'maple', task: 'b' }, { agent: 'echo', task: 'c' }] });
+    if (prompt.includes('"assignments"')) return JSON.stringify({ headline: 'h', assignments: [{ agent: 'scout', task: 'a' }, { agent: 'maple', task: 'b' }, { agent: 'ledger', task: 'c' }] });
     n++;
     if (n === 1) return '{"title":"Research note","summary":"three ideas","body":"x","needsOwner":""}';
     if (n === 2) return '{"title":"Store plan","summary":"s","body":"x","needsOwner":"Needs $29 for a Shopify plan"}';
@@ -331,4 +331,23 @@ test('a venture launches when product, live page and 2 videos are out, and is dr
   assert.equal(store.state.ventures[0].status, 'active');
   await engine.runShift();
   assert.equal(store.state.ventures[1].status, 'dropped');
+});
+
+test('Echo markets launched products with article pages, and launched ventures with no traction are dropped', async () => {
+  const { engine, store } = setup(async ({ prompt }) => prompt.includes('"assignments"')
+    ? JSON.stringify({ headline: 'h', assignments: [{ agent: 'echo', task: 'Write an article', venture: 'v1', make: 'article' }] })
+    : '<!doctype html><html><head><title>How to plan meals on night shifts</title></head><body><h1>How</h1></body></html>', true, true);
+  const echo = store.config.agents.find(a => a.id === 'echo');
+  assert.equal(echo.role, 'Marketing');
+  assert.equal(echo.output, 'html');
+  const day = 24 * 3600 * 1000;
+  store.state.ventures.push({ id: 'v1', name: 'Night shift meals', model: 'printables', status: 'active', thesis: 't', score: 5, createdAt: Date.now() - 20 * day },
+    { id: 'v2', name: 'Flat one', model: 'printables', status: 'active', thesis: 't', score: 5, createdAt: Date.now() - 20 * day });
+  store.state.built.push({ key: 'site:flat', kind: 'site', title: 'Flat', slug: 'flat', published: 'https://x.github.io/sites/flat/', ventureId: 'v2', at: Date.now() - 12 * day });
+  await engine.runShift();
+  const item = engine.snapshot().items.find(i => i.agentId === 'echo');
+  assert.equal(item.make, 'article');
+  assert.equal(store.state.ventures.find(v => v.id === 'v2').status, 'dropped');
+  assert.match(store.state.ventures.find(v => v.id === 'v2').reason, /No traction/);
+  assert.notEqual(store.state.ventures.find(v => v.id === 'v1').status, 'dropped');
 });

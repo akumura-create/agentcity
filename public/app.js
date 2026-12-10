@@ -209,7 +209,7 @@ function approveDoes(i) {
   if (i.status === 'failed') return 'Try again repeats the step that failed.';
   if (t === 'publish_site') return S.publishReady ? 'Publish puts it live on the web (GitHub Pages) right away. Nothing else for you to do.' : 'Publishing is not set up yet: paste your GitHub token in Settings first. After that this goes out by itself.';
   if (t === 'schedule_post') return `Schedule books the post in vidIQ for ${new Date(i.action.at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}. Nothing else for you to do.`;
-  if (t === 'venture_idea') return 'Accept starts a 7-day sprint: the team builds the paid product, a landing page and 2 videos, then launches. Decline drops it and the team will not suggest it again.';
+  if (t === 'venture_idea') return 'Accept starts a 5-day sprint: the team builds the paid product, a landing page and 2 videos, then launches. Decline drops it and the team will not suggest it again.';
   if (t === 'list_product') return 'The app cannot do this one. Open Gumroad, add a product, upload the PDF, set the price, publish. Then tap Done, which only checks it off.';
   const then = a.id === 'quill' ? 'turns it into a finished video' : i.body?.startsWith('<!doctype') ? 'puts it live on this computer' : 'saves it and the team builds on it next shift';
   return `Approve ${then}. It does not buy, send or post anything.${i.risk ? ' If it involves money, an account or contacting people, that real-world step is yours.' : ''}`;
