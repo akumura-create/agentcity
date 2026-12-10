@@ -80,3 +80,29 @@ test('coaching notes reach the agent prompt', async () => {
   assert.match(seen, /Look on Etsy first\./);
   assert.match(seen, /Results scoreboard/);
 });
+
+test('placeholder links are filled from live links, store links first for listings', async () => {
+  const { fillLinks } = await import('../lib/outcomes.js');
+  const links = [{ ventureId: 'v1', kind: 'site', url: 'https://me.github.io/sites/app/' }, { ventureId: 'v1', kind: 'listing', url: 'https://me.gumroad.com/l/pack' }, { ventureId: 'v3', kind: 'site', url: 'https://other/' }];
+  assert.equal(fillLinks('Try it: [APP LINK]', links, 'v1').text, 'Try it: https://me.github.io/sites/app/');
+  assert.equal(fillLinks('Get it: [LISTING LINK]', links, 'v1').text, 'Get it: https://me.gumroad.com/l/pack');
+  assert.equal(fillLinks('Try it: [APP LINK]', links, 'v1').text.includes('https://other/'), false);
+  const none = fillLinks('Start today [SERVICE PAGE LINK].', links, 'v9');
+  assert.deepEqual(none, { text: 'Start today.', missing: ['SERVICE PAGE LINK'] });
+});
+
+test('drafts held only for posting are taken over by autopilot on start', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agentcity-')), store = createStore(dir);
+  Object.assign(store.config, { autopilot: true, autoPost: true, autoPublish: true });
+  store.state.built = [{ key: 'site:s', kind: 'site', title: 'Fresh Start', ventureId: 'v1', published: 'https://me.github.io/sites/fresh/', at: Date.now() }];
+  store.state.items = [
+    { id: 'a', agentId: 'quill', title: 'Walk 10 minutes', status: 'waiting', ventureId: 'v1', body: 'Caption: start today [APP LINK]', risk: 'Posting this is public: check the offline behaviour, add the app link, and approve it before it is queued.' },
+    { id: 'b', agentId: 'maple', title: 'Listing', status: 'waiting', body: 'x', risk: 'Needs your Gumroad login' },
+  ];
+  const approved = [];
+  const engine = createEngine({ store, run: async () => '', demo: false, outbox: path.join(dir, 'out'), onApproved: i => approved.push(i.id) });
+  assert.equal(engine.releaseHeld(), 1);
+  assert.deepEqual(approved, ['a']);
+  assert.match(store.state.items[0].body, /https:\/\/me\.github\.io\/sites\/fresh\//);
+  assert.equal(store.state.items[1].status, 'waiting');
+});

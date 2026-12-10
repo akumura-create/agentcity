@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createStore, localDay } from './lib/store.js';
 import { createEngine } from './lib/engine.js';
-import { fetchSales } from './lib/gumroad.js';
+import { fetchSales, fetchProducts } from './lib/gumroad.js';
 import { youtubeViews } from './lib/outcomes.js';
 import { createVidiq } from './lib/vidiq.js';
 import { createWindsor } from './lib/windsor.js';
@@ -181,6 +181,7 @@ export function createApp({ dataDir, outbox, demo, run, vidiq, windsor, renderVi
     const since = localDay().slice(0, 7) + '-01';
     try {
       engine.setGumroadSales(await fetchSales(token, since), since);
+      engine.setListings(await fetchProducts(token)); // public product links for pages, videos and captions
       lastError = '';
     } catch (e) {
       if (e.message !== lastError) console.error('Gumroad:', e.message);
@@ -203,11 +204,18 @@ export function createApp({ dataDir, outbox, demo, run, vidiq, windsor, renderVi
         try { views[vid] = await youtubeViews(vid, fetchFn ?? fetch); } catch (e) { console.error('Views:', vid, e.message); }
       }
       engine.setViews(views);
+      // Store links must open, or the funnel is broken.
+      for (const l of engine.links().filter(x => x.kind === 'listing').slice(0, 10)) {
+        const r = await (fetchFn ?? fetch)(l.url, { signal: AbortSignal.timeout(20000) }).catch(() => null);
+        if (!r?.ok) engine.log('ledger', `Store link not loading (${r?.status ?? 'no answer'}): ${l.url}`);
+      }
     })().finally(() => { checking = null; });
   }
   const outcomes = setInterval(() => checkOutcomes().catch(() => {}), 6 * 3600 * 1000);
   outcomes.unref();
   if (!demo) server.on('listening', () => setTimeout(() => checkOutcomes().catch(() => {}), 20000).unref());
+  // Cards held for steps the city now does by itself are taken over by autopilot.
+  if (!demo) server.on('listening', () => setTimeout(() => { try { engine.releaseHeld(); } catch (e) { console.error('Release:', e.message); } }, 5000).unref());
   server.on('close', () => { clearInterval(tick); clearInterval(sales); clearInterval(outcomes); });
 
   return { server, engine, store, workshop };
