@@ -245,7 +245,8 @@ function itemCard(i) {
 const KIND = { site: 'Live web page', product: 'Product file (PDF)', video: 'Video' };
 function builtCell(b) {
   return el('div', { className: 'row' },
-    el('span', { className: `kind ${b.kind}` }, b.kind === 'site' ? '◎' : b.kind === 'product' ? '▤' : '▶'),
+    b.image ? el('img', { src: b.image, className: 'thumb', alt: '', onerror: e => e.target.replaceWith(el('span', { className: `kind ${b.kind}` }, '▤')) })
+      : el('span', { className: `kind ${b.kind}` }, b.kind === 'site' ? '◎' : b.kind === 'product' ? '▤' : '▶'),
     el('div', { className: 'grow', style: 'min-width:0' }, el('div', { className: 'cell' }, el('span', { className: 't' }, b.title)),
       el('div', { className: 'small muted' }, `${KIND[b.kind] ?? b.kind}${b.published ? ' · on the web' : ''} · ${ago(b.at)}`)),
     el('a', { href: b.open, target: '_blank', rel: 'noopener', className: 'small' }, 'Open'),

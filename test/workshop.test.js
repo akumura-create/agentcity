@@ -20,7 +20,8 @@ function setup({ fetchFn, scheduled = [], auto = false } = {}) {
     snapshot: () => ({ posts: scheduled, accounts: [{ name: 'me', platform: 'YOUTUBE' }] }),
     schedule: p => { scheduled.push({ ...p, at: new Date(p.at).toISOString(), state: 'scheduled' }); return { job: Promise.resolve() }; },
   };
-  workshop = createWorkshop({ engine, store, root, posts, pdf: async (html, file) => fs.writeFileSync(file, '%PDF'), fetchFn });
+  workshop = createWorkshop({ engine, store, root, posts, pdf: async (html, file) => fs.writeFileSync(file, '%PDF'), fetchFn,
+    shoot: async shots => shots.map(x => { if (x.file) fs.writeFileSync(x.file, 'PNG'); else x.buffer = Buffer.from('PNG'); return x; }) });
   return { root, store, engine, workshop, scheduled };
 }
 const item = (over = {}) => ({ id: 'abcd1234', agentId: 'forge', title: 'Tip jar', task: 't', body: HTML, ventureId: 'v1', make: 'site', ...over });
@@ -168,10 +169,18 @@ test('a product card carries numbered steps with the text to paste', async () =>
   const body = '<!doctype html><html><head><title>Habit Grid</title><meta name="description" content="A 31-day habit grid."><meta name="price" content="7"></head><body>x</body></html>';
   await workshop.build(item({ make: 'printable', body, title: 'Habit Grid' }));
   const card = engine.snapshot().items.find(i => i.action?.type === 'list_product');
-  assert.equal(card.steps.length, 6);
+  assert.equal(card.steps.length, 8);
+  for (const f of ['cover.png', 'thumbnail.png', 'icon.png']) assert.ok(fs.existsSync(path.join(root, 'products', 'habit-grid-abcd', f)), f);
+  assert.ok(card.steps.some(s => s.copy === path.join(root, 'products', 'habit-grid-abcd', 'cover.png')));
   assert.deepEqual(card.steps.filter(s => s.copy).map(s => s.copy).slice(0, 3), ['Habit Grid', '7', 'A 31-day habit grid.']);
   assert.equal(card.steps[4].folder, 'habit-grid-abcd');
   assert.equal(card.steps[4].copy, path.join(root, 'products', 'habit-grid-abcd', 'habit-grid-abcd.pdf'));
   assert.match(fs.readFileSync(path.join(root, 'products', 'habit-grid-abcd', 'listing.md'), 'utf8'), /Price: \$7/);
   assert.throws(() => workshop.openFolder('../etc'), /Bad name/);
+});
+
+test('a new site gets an icon built in', async () => {
+  const { workshop, root } = setup();
+  await workshop.build(item());
+  assert.match(fs.readFileSync(path.join(root, 'sites', 'tip-jar-abcd', 'index.html'), 'utf8'), /<link rel="icon" href="data:image\/png;base64,/);
 });
