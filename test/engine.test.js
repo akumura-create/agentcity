@@ -1,0 +1,122 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createStore } from '../lib/store.js';
+import { createEngine, extractJson } from '../lib/engine.js';
+import { fetchSales } from '../lib/gumroad.js';
+import { claudeArgs, createDemoRunner } from '../lib/runner.js';
+
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'agentcity-'));
+function setup(run = createDemoRunner({ delayMs: 0 }), demo = true) {
+  const dir = tmp(), store = createStore(dir);
+  return { dir, store, engine: createEngine({ store, run, demo, outbox: path.join(dir, 'outbox') }) };
+}
+
+test('extractJson copes with chatter and fences', () => {
+  assert.deepEqual(extractJson('Sure!\n```json\n{"a":{"b":1}}\n```\ndone }'), { a: { b: 1 } });
+  assert.equal(extractJson('no json'), null);
+});
+
+test('agents are locked down', () => {
+  const args = claudeArgs({ system: 's', model: 'haiku', tools: ['Bash', 'Write', 'WebSearch'] });
+  assert.equal(args[args.indexOf('--tools') + 1], 'WebSearch');
+  for (const f of ['--restricted', '--safe-mode', '--strict-mcp-config']) assert.ok(args.includes(f));
+  assert.equal(claudeArgs({ system: 's' }).at(-1), '');
+});
+
+test('a shift produces drafts and a brief, and nothing is auto-approved', async () => {
+  const { engine, dir } = setup();
+  await engine.runShift();
+  const s = engine.snapshot();
+  assert.equal(s.items.length, 4);
+  assert.ok(s.items.every(i => i.status === 'waiting'));
+  assert.equal(s.brief.assignments.length, 4);
+  assert.equal(s.shift, null);
+  assert.equal(fs.existsSync(path.join(dir, 'outbox')), false);
+});
+
+test('only approval writes to the outbox; notes become lessons', async () => {
+  const { engine, store } = setup();
+  await engine.runShift();
+  const [a, b, c] = engine.snapshot().items;
+  assert.ok(fs.existsSync(engine.decide(a.id, 'approve').file));
+  engine.decide(b.id, 'reject', 'too long');
+  assert.deepEqual(store.state.lessons[b.agentId], ['too long']);
+  engine.decide(c.id, 'hold');
+  assert.throws(() => engine.decide(a.id, 'approve'), /Already decided/);
+  assert.throws(() => engine.decide(c.id, 'redo', ''), /what to change/);
+  assert.throws(() => engine.decide(c.id, 'publish'), /Unknown/);
+});
+
+test('the builder saves a real html file, and results reach the team', async () => {
+  const prompts = [];
+  const { engine } = setup(async ({ system, prompt }) => {
+    prompts.push(prompt);
+    if (prompt.includes('"assignments"')) return '{"headline":"x","assignments":[{"agent":"forge","task":"page"}]}';
+    return 'Here:\n<!doctype html><title>Tip jar</title><p>hi</p></html>';
+  });
+  engine.addResult('Video 1: 200 views');
+  await engine.runShift();
+  const [item] = engine.snapshot().items;
+  assert.equal(item.title, 'Tip jar');
+  const { file } = engine.decide(item.id, 'approve');
+  assert.match(file, /\.html$/);
+  assert.ok(fs.readFileSync(file, 'utf8').startsWith('<!doctype html>'));
+  assert.match(prompts[0], /200 views/);
+});
+
+test('gumroad sales count once, and refunds drop off', async () => {
+  const { engine } = setup();
+  const day = new Date().toISOString().slice(0, 10), since = day.slice(0, 7) + '-01';
+  const page = refunded => async (url, opts) => {
+    assert.ok(url.startsWith('https://api.gumroad.com/') && !url.includes('secret'));
+    assert.equal(opts.headers.authorization, 'Bearer secret');
+    return { ok: true, json: async () => ({ success: true, sales: [{ id: 'a', price: 500, created_at: day + 'T10:00:00Z' }, { id: 'b', price: 500, created_at: day + 'T11:00:00Z', refunded }] }) };
+  };
+  engine.addRevenue(2);
+  engine.setGumroadSales(await fetchSales('secret', since, page(false)), since);
+  engine.setGumroadSales(await fetchSales('secret', since, page(false)), since);
+  assert.equal(engine.snapshot().revenue, 12);
+  engine.setGumroadSales(await fetchSales('secret', since, page(true)), since);
+  assert.equal(engine.snapshot().revenue, 7);
+});
+
+test('daily run limit stops live agents', async () => {
+  const { engine, store } = setup(async () => 'hi', false);
+  store.config.maxRunsPerDay = 1;
+  await engine.chat('scout', 'one');
+  await assert.rejects(engine.chat('scout', 'two'), /Daily limit/);
+});
+
+test('a failing manager ends the shift cleanly', async () => {
+  const { engine } = setup(async () => 'nonsense');
+  await assert.rejects(engine.runShift(), /usable tasks/);
+  assert.equal(engine.snapshot().shift, null);
+});
+
+test('revenue counts only what was entered', () => {
+  const { engine } = setup();
+  assert.equal(engine.snapshot().revenue, 0);
+  engine.addRevenue('12.50');
+  engine.addRevenue(-2.5);
+  assert.equal(engine.snapshot().revenue, 10);
+  assert.throws(() => engine.addRevenue('abc'));
+});
+
+test('the daily schedule fires once, after the set time', () => {
+  const { engine, store } = setup();
+  assert.equal(engine.scheduleDue(), false);
+  engine.updateSettings({ dailyShiftAt: '07:00' });
+  assert.equal(engine.scheduleDue(new Date(2026, 0, 5, 6, 59)), false);
+  assert.equal(engine.scheduleDue(new Date(2026, 0, 5, 7, 0)), true);
+  store.state.lastShiftDay = '2026-01-05';
+  assert.equal(engine.scheduleDue(new Date(2026, 0, 5, 9, 0)), false);
+});
+
+test('a broken data file is never silently overwritten', () => {
+  const dir = tmp();
+  fs.writeFileSync(path.join(dir, 'state.json'), '{oops');
+  assert.throws(() => createStore(dir), /not valid JSON/);
+});

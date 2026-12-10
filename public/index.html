@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent City</title>
+<link rel="stylesheet" href="/style.css">
+<script type="importmap">{"imports":{"three":"/vendor/three.module.js"}}</script>
+</head>
+<body>
+<canvas id="city" aria-label="3D city of your agents"></canvas>
+<div id="labels"></div>
+
+<header class="card">
+  <strong>Agent City</strong>
+  <span id="demoTag" class="tag" hidden>Demo</span>
+  <button id="goal" class="goal" title="Log a sale or a result">
+    <span id="goalText"></span>
+    <span class="bar"><i id="goalBar"></i></span>
+  </button>
+  <span class="grow"></span>
+  <button id="postsBtn">Posts</button>
+  <button id="briefBtn">Morning brief</button>
+  <button id="settingsBtn">Settings</button>
+  <button id="shiftBtn" class="primary">Run shift</button>
+</header>
+
+<nav id="team" class="card" aria-label="Team"></nav>
+
+<aside id="queue" class="card">
+  <h2>Needs your OK <span id="count" class="tag"></span></h2>
+  <div id="items"></div>
+</aside>
+
+<footer id="ticker" class="card" aria-live="polite"></footer>
+<div id="toast" class="card" role="status" hidden></div>
+
+<dialog id="dialog"><form method="dialog"><button class="close" aria-label="Close">✕</button></form><div id="dialogBody"></div></dialog>
+
+<script type="module" src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+node_modules/
+data/
+data-demo/
+outbox/
+outbox-demo/
+sites/
+products/
+backup-before-upgrade/
+*.token
+.env
