@@ -9,7 +9,7 @@ An industrial night city where a team of AI agents runs a portfolio of small onl
 Needs Node 20+. No `npm install` needed.
 
 ## How it runs
-1. **Start the day**: one tap in Overview and the team works for the next 16 hours (change it in Settings) without you. Shifts are spread across the day so the daily run limit lasts until the end; the card shows when the next one starts. **End the day early** stops new shifts.
+1. **Start the day**: one tap in Overview and the team works for the next 16 hours (change it in Settings) without you. A new shift starts every hour by default (Settings: back to back, every 30 minutes up to every 2 hours, or spread over the whole day). When the daily runs are used up the team waits for midnight; the card shows when the next shift starts. **End the day early** stops new shifts.
 2. **Right now**: Overview lists what every agent is doing at this moment, how long they have been at it and which venture it is for. Tap an agent (in the list, the dock or the city) for their current task, what is queued for them, everything they finished, their latest moves, and a chat.
 3. **Autopilot** (on by default): between workdays, every 4 hours while the app is open, the team meets at the helix, the manager (Atlas) updates the venture portfolio and hands out up to 4 tasks. It never starts a shift that would go past the daily run limit.
 4. **Ventures**: Atlas keeps 3 to 5 different money-making ventures alive (store, flipping, digital product, content channel, web tool, service). Nova researches new ones. Each venture moves idea → testing → active, or gets dropped with a reason so it is not retried. Each venture shows who is on it now and the team's own next move (never "owner confirms").

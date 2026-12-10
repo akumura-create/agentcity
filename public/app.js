@@ -370,6 +370,8 @@ function showSettings() {
   const at = el('input', { type: 'time', value: c.dailyShiftAt });
   const repo = el('input', { value: c.publishRepo ?? '', placeholder: 'your-github-name/sites', maxLength: 120 });
   const ghToken = el('input', { type: 'password', autocomplete: 'off', placeholder: S.publishReady ? 'Saved. Paste a new one to replace it.' : 'Paste the token (github_pat_...)', maxLength: 300 });
+  const gap = el('select', {}, ...[[10, 'Back to back (10 min break)'], [30, 'Every 30 minutes'], [60, 'Every hour'], [90, 'Every 90 minutes'], [120, 'Every 2 hours'], [0, 'Spread over the whole workday']]
+    .map(([v, t]) => el('option', { value: v, selected: Number(c.shiftGapMinutes ?? 60) === v }, t)));
   const runs = el('input', { type: 'number', min: 5, max: 500, step: 5, value: c.maxRunsPerDay });
   const hours = el('select', {}, ...[8, 12, 16, 20, 24].map(h => el('option', { value: h, selected: Number(c.workdayHours) === h }, `${h} hours`)));
   const check = (label, on) => { const x = el('input', { type: 'checkbox', checked: !!on }); return [x, el('label', { className: 'row small' }, x, label)]; };
@@ -379,6 +381,7 @@ function showSettings() {
     field('Mission (what the whole city is for)', mission),
     field('What exists already', business), field('Monthly goal', goal),
     field('A workday lasts', hours),
+    field('During a workday, start a shift', gap),
     field('Agent runs per day (each shift uses about 5, each video 1)', runs),
     postRow, pubRow,
     field('Between workdays, autopilot shifts (while the app is open)', every),
@@ -388,7 +391,7 @@ function showSettings() {
     el('p', { className: 'muted small' }, S.publishReady ? (c.autoPublish ? 'Publishing is set up. New sites go live by themselves.' : 'Publishing is set up. Each new site asks you once before it goes public.') : 'Paste a GitHub token above (see README). It is saved only on this computer. Until then, Publish cards are red.'),
     el('p', { className: 'muted small' }, `Agent runs today: ${S.runsToday} of ${c.maxRunsPerDay}. Each run uses your Claude plan. The count resets at midnight. A workday that runs out waits for midnight, then carries on.`),
     el('button', { className: 'primary big', onclick: async () => {
-      if (await post('/api/settings', { mission: mission.value, business: business.value, monthlyGoal: goal.value, autoShiftEveryHours: Number(every.value), workdayHours: Number(hours.value), maxRunsPerDay: Number(runs.value), autoPost: autoPost.checked, autoPublish: autoPublish.checked, dailyShiftAt: at.value, publishRepo: repo.value.trim(), ...(ghToken.value.trim() ? { githubToken: ghToken.value.trim() } : {}) })) { $('dialog').close(); toast('Saved'); }
+      if (await post('/api/settings', { mission: mission.value, business: business.value, monthlyGoal: goal.value, autoShiftEveryHours: Number(every.value), workdayHours: Number(hours.value), shiftGapMinutes: Number(gap.value), maxRunsPerDay: Number(runs.value), autoPost: autoPost.checked, autoPublish: autoPublish.checked, dailyShiftAt: at.value, publishRepo: repo.value.trim(), ...(ghToken.value.trim() ? { githubToken: ghToken.value.trim() } : {}) })) { $('dialog').close(); toast('Saved'); }
     } }, 'Save'));
 }
 
