@@ -61,6 +61,7 @@ function nowLine(a) {
   const v = venture(st.ventureId);
   if (st.state === 'working') return { hot: true, text: st.task, sub: `${v ? `${v.name} · ` : ''}${since(st.since)}` };
   if (st.state === 'meeting') return { hot: true, text: a.id === S.config.agents[0].id ? 'Running the standup, picking today\'s work' : 'In the standup', sub: `${since(st.since)}` };
+  if (st.state === 'error' && /Daily limit/.test(st.task)) return { text: 'Out of agent runs for today', sub: 'Resets at midnight · raise the limit in Settings' };
   if (st.state === 'error') return { text: 'Hit a problem', sub: st.task, bad: true };
   const next = upNext(a.id)[0];
   if (next) return { text: `Up next: ${next.task}`, sub: venture(next.ventureId)?.name ?? 'queued this shift' };
@@ -91,7 +92,7 @@ function workdayCard() {
     S.shift?.headline ? el('p', { className: 'small' }, S.shift.headline) : null,
     el('div', { className: 'meter' }, el('i', { style: `width:${pct}%` })),
     el('div', { className: 'row small muted' }, el('span', { className: 'grow' }, `${w.shifts ?? 0} shift${w.shifts === 1 ? '' : 's'} done · ${S.stats.today} things finished today`),
-      el('span', {}, S.shift ? 'shift running' : S.nextShiftAt ? `next shift ${when(S.nextShiftAt)}` : 'run budget used up')),
+      el('span', {}, S.shift ? 'shift running' : S.nextShiftAt ? `next shift ${when(S.nextShiftAt)}` : 'out of runs, back after midnight')),
     el('button', { className: 'link small', onclick: () => post('/api/day', { stop: true }) }, 'End the day early'));
 }
 
@@ -138,7 +139,7 @@ function overview() {
         el('div', { className: 'muted small' }, S.config.autopilot
           ? `Files safe work by itself${S.config.autoPublish ? ', publishes sites' : ''}${S.config.autoPost ? ', posts videos' : ''}. Only money, accounts and legal come to you.`
           : 'Every draft waits for your OK.')), auto),
-      el('div', { className: 'row' }, el('span', { className: 'grow' }, 'Agent runs today'), el('span', { className: 'muted' }, `${S.runsToday} of ${S.config.maxRunsPerDay}`))),
+      el('div', { className: 'row' }, el('span', { className: 'grow' }, 'Agent runs today'), el('span', { className: 'muted', style: S.runsToday >= S.config.maxRunsPerDay - 1 ? 'color:var(--orange)' : '' }, `${S.runsToday} of ${S.config.maxRunsPerDay} · resets at midnight`))),
     b && el('h3', {}, 'Latest shift'),
     b && el('div', { className: 'card' }, el('p', {}, b.headline), el('p', { className: 'muted small' }, `${b.day} · planned by ${S.config.agents[0].name}`),
       b.improvements?.length ? el('div', { style: 'margin-top:8px' }, ...b.improvements.map(s => el('p', { className: 'small' }, `• ${s}`))) : null),
@@ -369,6 +370,7 @@ function showSettings() {
   const at = el('input', { type: 'time', value: c.dailyShiftAt });
   const repo = el('input', { value: c.publishRepo ?? '', placeholder: 'your-github-name/sites', maxLength: 120 });
   const ghToken = el('input', { type: 'password', autocomplete: 'off', placeholder: S.publishReady ? 'Saved. Paste a new one to replace it.' : 'Paste the token (github_pat_...)', maxLength: 300 });
+  const runs = el('input', { type: 'number', min: 5, max: 500, step: 5, value: c.maxRunsPerDay });
   const hours = el('select', {}, ...[8, 12, 16, 20, 24].map(h => el('option', { value: h, selected: Number(c.workdayHours) === h }, `${h} hours`)));
   const check = (label, on) => { const x = el('input', { type: 'checkbox', checked: !!on }); return [x, el('label', { className: 'row small' }, x, label)]; };
   const [autoPost, postRow] = check('Post finished videos by itself (one a day, 6 PM)', c.autoPost);
@@ -377,15 +379,16 @@ function showSettings() {
     field('Mission (what the whole city is for)', mission),
     field('What exists already', business), field('Monthly goal', goal),
     field('A workday lasts', hours),
+    field('Agent runs per day (each shift uses about 5, each video 1)', runs),
     postRow, pubRow,
     field('Between workdays, autopilot shifts (while the app is open)', every),
     field('Also run a shift every day at (empty = off)', at),
     field('Publish sites to this GitHub repo (owner/name)', repo),
     field('GitHub token for publishing', ghToken),
     el('p', { className: 'muted small' }, S.publishReady ? (c.autoPublish ? 'Publishing is set up. New sites go live by themselves.' : 'Publishing is set up. Each new site asks you once before it goes public.') : 'Paste a GitHub token above (see README). It is saved only on this computer. Until then, Publish cards are red.'),
-    el('p', { className: 'muted small' }, `Agent runs today: ${S.runsToday} of ${c.maxRunsPerDay}. Each run uses your Claude plan. Autopilot never starts a shift that would go past the limit.`),
+    el('p', { className: 'muted small' }, `Agent runs today: ${S.runsToday} of ${c.maxRunsPerDay}. Each run uses your Claude plan. The count resets at midnight. A workday that runs out waits for midnight, then carries on.`),
     el('button', { className: 'primary big', onclick: async () => {
-      if (await post('/api/settings', { mission: mission.value, business: business.value, monthlyGoal: goal.value, autoShiftEveryHours: Number(every.value), workdayHours: Number(hours.value), autoPost: autoPost.checked, autoPublish: autoPublish.checked, dailyShiftAt: at.value, publishRepo: repo.value.trim(), ...(ghToken.value.trim() ? { githubToken: ghToken.value.trim() } : {}) })) { $('dialog').close(); toast('Saved'); }
+      if (await post('/api/settings', { mission: mission.value, business: business.value, monthlyGoal: goal.value, autoShiftEveryHours: Number(every.value), workdayHours: Number(hours.value), maxRunsPerDay: Number(runs.value), autoPost: autoPost.checked, autoPublish: autoPublish.checked, dailyShiftAt: at.value, publishRepo: repo.value.trim(), ...(ghToken.value.trim() ? { githubToken: ghToken.value.trim() } : {}) })) { $('dialog').close(); toast('Saved'); }
     } }, 'Save'));
 }
 

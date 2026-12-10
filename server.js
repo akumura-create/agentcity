@@ -92,7 +92,9 @@ export function createApp({ dataDir, outbox, demo, run, vidiq, renderVideo, pdf,
           return send(res, 200, { ok: true });
         }
         if (url.pathname === '/api/shift') {
-          if (engine.snapshot().shift) return send(res, 409, { error: 'A shift is already running' });
+          const snap = engine.snapshot();
+          if (snap.shift) return send(res, 409, { error: 'A shift is already running' });
+          if (!demo && snap.config.maxRunsPerDay - snap.runsToday < 2) return send(res, 429, { error: `All ${snap.config.maxRunsPerDay} agent runs for today are used. They reset at midnight, or raise the limit in Settings.` });
           engine.runShift().catch(e => console.error('Shift:', e.message));
           return send(res, 202, { ok: true });
         }

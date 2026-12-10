@@ -217,3 +217,17 @@ test('one click starts a workday that paces shifts until it ends', async () => {
   assert.equal(engine.workdayDue(t0 + 11 * 3600e3), false);
   assert.equal(store.state.workday, null);
 });
+
+test('out of runs: no wasted standups, and the workday waits for midnight', async () => {
+  const { engine, store } = setup(undefined, false, true);
+  store.config.maxRunsPerDay = 10;
+  const { localDay } = await import('../lib/store.js');
+  store.state.runs = { [localDay()]: 9 };
+  await assert.rejects(engine.runShift(), /resets at midnight/);
+  assert.equal(engine.snapshot().status.atlas?.state ?? 'idle', 'idle');
+  engine.startDay(10);
+  assert.equal(engine.workdayDue(), false);
+  assert.equal(engine.snapshot().nextShiftAt, null);
+  engine.updateSettings({ maxRunsPerDay: 40 });
+  assert.equal(engine.workdayDue(), true);
+});
