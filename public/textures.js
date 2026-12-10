@@ -1,12 +1,13 @@
-// Every picture in the city is painted here, on small canvases.
+// Every picture in the city is painted here, on small canvases. No image files, nothing downloaded.
 import * as THREE from 'three';
 
-function canvas(w, h, draw) {
+function canvas(w, h, draw, srgb = true) {
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
   draw(c.getContext('2d'), w, h);
   const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
   return t;
 }
 
@@ -15,138 +16,169 @@ export function seeded(seed) {
   return () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
 }
 
-export function windowsTexture(cols, rows, seed, lit = 0.55) {
+// Office and apartment windows: mostly dark glass, whole lit floors, a few warm homes and screens.
+export function windowsTexture(cols, rows, seed, lit = 0.42) {
   const rand = seeded(seed);
-  const t = canvas(cols * 12, rows * 14, (g, w, h) => {
+  const W = 10, H = 14;
+  return canvas(cols * W, rows * H, (g, w, h) => {
     g.fillStyle = '#000';
     g.fillRect(0, 0, w, h);
-    const warm = ['#ffcf7a', '#ffb35c', '#ffe3a8', '#8fe8ff', '#ff8ec4'];
-    for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
-      const on = rand() < lit;
-      g.fillStyle = on ? warm[Math.floor(rand() * (rand() < 0.8 ? 3 : 5))] : '#141a33';
-      g.fillRect(x * 12 + 3, y * 14 + 3, 7, 8);
-      if (on) { g.fillStyle = '#00000055'; g.fillRect(x * 12 + 6, y * 14 + 3, 1, 8); }
+    const tones = ['#cfe3ff', '#e9f1ff', '#ffe2b0', '#ffd08a', '#9fdcff', '#ff9ccf'];
+    for (let y = 0; y < rows; y++) {
+      const office = rand() < 0.18, dark = rand() < 0.25;
+      const floorTone = tones[Math.floor(rand() * 2)];
+      for (let x = 0; x < cols; x++) {
+        const on = office ? rand() < 0.92 : !dark && rand() < lit;
+        if (!on) { g.fillStyle = '#05070d'; g.fillRect(x * W + 1, y * H + 2, W - 2, H - 4); continue; }
+        const tone = office ? floorTone : tones[Math.floor(rand() * (rand() < 0.85 ? 4 : 6))];
+        const k = 0.35 + rand() * 0.65;
+        g.globalAlpha = k;
+        g.fillStyle = tone;
+        g.fillRect(x * W + 1, y * H + 2, W - 2, H - 4);
+        if (!office && rand() < 0.4) { g.fillStyle = '#000'; g.globalAlpha = 0.5; g.fillRect(x * W + 1, y * H + 2, (W - 2) * rand(), H - 4); }
+        g.globalAlpha = 1;
+      }
     }
   });
-  t.magFilter = THREE.NearestFilter;
-  return t;
 }
 
 export function signTexture(text, color, vertical) {
   const chars = [...text];
   const w = vertical ? 96 : 64 + chars.length * 72, h = vertical ? 36 + chars.length * 78 : 112;
   const t = canvas(w, h, g => {
-    g.fillStyle = '#0a0b1ee6';
+    g.fillStyle = '#05060cf0';
     g.fillRect(0, 0, w, h);
-    g.strokeStyle = color; g.lineWidth = 5; g.shadowColor = color; g.shadowBlur = 14;
-    g.strokeRect(8, 8, w - 16, h - 16);
-    g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.font = 'bold 62px "Yu Mincho", "MS Mincho", serif';
+    g.strokeStyle = color; g.lineWidth = 4; g.shadowColor = color; g.shadowBlur = 12;
+    g.strokeRect(7, 7, w - 14, h - 14);
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = '600 60px "Yu Gothic", "Meiryo", "Hiragino Sans", "Noto Sans JP", sans-serif';
     chars.forEach((ch, i) => {
       const x = vertical ? w / 2 : 68 + i * 72, y = vertical ? 58 + i * 78 : h / 2 + 2;
-      for (const blur of [22, 8]) { g.shadowBlur = blur; g.fillStyle = blur > 10 ? color : '#fff4fb'; g.fillText(ch, x, y); }
+      for (const blur of [24, 6]) { g.shadowBlur = blur; g.fillStyle = blur > 10 ? color : '#ffffff'; g.fillText(ch, x, y); }
     });
   });
   return { texture: t, ratio: w / h };
+}
+
+// Ad screens: a gradient, a big word and some small print, drawn once per screen.
+export function billboardTexture(seed, title, sub, a, b) {
+  const rand = seeded(seed);
+  return canvas(512, 288, (g, w, h) => {
+    const grad = g.createLinearGradient(0, 0, w, h);
+    grad.addColorStop(0, a); grad.addColorStop(1, b);
+    g.fillStyle = grad; g.fillRect(0, 0, w, h);
+    g.globalAlpha = 0.18;
+    for (let i = 0; i < 14; i++) { g.fillStyle = '#fff'; g.beginPath(); g.arc(rand() * w, rand() * h, 10 + rand() * 90, 0, 7); g.fill(); }
+    g.globalAlpha = 1;
+    g.fillStyle = '#fff'; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+    g.font = '800 92px "Segoe UI", "Yu Gothic", sans-serif';
+    g.fillText(title, 30, 150);
+    g.font = '600 30px "Segoe UI", "Yu Gothic", sans-serif';
+    g.globalAlpha = 0.85; g.fillText(sub, 34, 205);
+    g.fillRect(34, 232, 120, 6);
+  });
 }
 
 export function glowTexture() {
   return canvas(64, 64, g => {
     const r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
     r.addColorStop(0, 'rgba(255,255,255,1)');
-    r.addColorStop(0.35, 'rgba(255,255,255,.35)');
+    r.addColorStop(0.3, 'rgba(255,255,255,.32)');
     r.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = r;
     g.fillRect(0, 0, 64, 64);
   });
 }
 
+// Smoggy night sky over an industrial city: green-grey haze lit from below by reactors.
 export function skyTexture() {
   return canvas(1024, 512, (g, w, h) => {
     const sky = g.createLinearGradient(0, 0, 0, h);
-    sky.addColorStop(0, '#05071a'); sky.addColorStop(0.45, '#171646'); sky.addColorStop(0.72, '#4a2566'); sky.addColorStop(1, '#b0457a');
+    sky.addColorStop(0, '#020403'); sky.addColorStop(0.4, '#06100c'); sky.addColorStop(0.62, '#0f2019'); sky.addColorStop(0.8, '#1f2a1c'); sky.addColorStop(1, '#2e2a1a');
     g.fillStyle = sky; g.fillRect(0, 0, w, h);
     const rand = seeded(7);
-    for (let i = 0; i < 260; i++) {
-      g.fillStyle = `rgba(255,240,220,${0.2 + rand() * 0.7})`;
-      g.fillRect(rand() * w, rand() * h * 0.5, 1.4, 1.4);
+    g.globalAlpha = 0.06;
+    for (let i = 0; i < 70; i++) {
+      g.fillStyle = rand() < 0.7 ? '#5cffaa' : '#ffb15c';
+      g.beginPath(); g.ellipse(rand() * w, h * (0.45 + rand() * 0.35), 80 + rand() * 220, 14 + rand() * 34, 0, 0, 7); g.fill();
     }
   });
 }
 
-export function streetTexture() {
-  const rand = seeded(11);
-  const t = canvas(512, 512, (g, w) => {
-    g.fillStyle = '#171a2e'; g.fillRect(0, 0, w, w);
-    for (let i = 0; i < 5000; i++) {
-      g.fillStyle = rand() < 0.5 ? '#ffffff09' : '#00000022';
-      g.fillRect(rand() * w, rand() * w, 2 + rand() * 3, 2 + rand() * 3);
+// Riveted steel deck plates, worn and a little rusty.
+export function plateTexture() {
+  const rand = seeded(19);
+  const t = canvas(1024, 1024, (g, w) => {
+    g.fillStyle = '#1b1e1f'; g.fillRect(0, 0, w, w);
+    const P = 128;
+    for (let y = 0; y < w; y += P) for (let x = 0; x < w; x += P) {
+      const k = 22 + Math.floor(rand() * 14);
+      g.fillStyle = `rgb(${k},${k + 3},${k + 3})`; g.fillRect(x + 2, y + 2, P - 4, P - 4);
+      g.fillStyle = '#0b0c0d'; g.fillRect(x, y, P, 2); g.fillRect(x, y, 2, P);
+      g.fillStyle = '#3a3d3e';
+      for (const [rx, ry] of [[10, 10], [P - 12, 10], [10, P - 12], [P - 12, P - 12]]) { g.beginPath(); g.arc(x + rx, y + ry, 3, 0, 7); g.fill(); }
+      if (rand() < 0.3) { g.globalAlpha = 0.25; g.fillStyle = '#6b3a1c'; g.beginPath(); g.ellipse(x + rand() * P, y + rand() * P, 10 + rand() * 40, 6 + rand() * 20, rand() * 3, 0, 7); g.fill(); g.globalAlpha = 1; }
     }
-    g.strokeStyle = '#ffffff0d'; g.lineWidth = 1;
-    for (let p = 0; p <= w; p += 32) {
-      g.beginPath(); g.moveTo(p, 0); g.lineTo(p, w); g.moveTo(0, p); g.lineTo(w, p); g.stroke();
+    for (let i = 0; i < 6000; i++) { g.fillStyle = rand() < 0.5 ? '#ffffff07' : '#00000028'; g.fillRect(rand() * w, rand() * w, 1 + rand() * 2, 1 + rand() * 2); }
+    // puddles let the mirror underneath show through
+    g.globalCompositeOperation = 'destination-out';
+    for (let i = 0; i < 55; i++) {
+      const x = rand() * w, y = rand() * w, r = 20 + rand() * 80;
+      const p = g.createRadialGradient(x, y, 0, x, y, r);
+      p.addColorStop(0, 'rgba(0,0,0,.8)'); p.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = p; g.beginPath(); g.ellipse(x, y, r * 1.6, r, rand() * 3, 0, 7); g.fill();
     }
   });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return t;
 }
 
-// ---- Pixel people -------------------------------------------------------
-// 20x28 pixel chibis: big head, bright eyes, one signature item each.
-const LOOKS = {
-  atlas:  { hair: '#e8e4f2', skin: '#ffd9bd', extra: 'cap' },
-  forge:  { hair: '#c4532f', skin: '#e8b48f', extra: 'goggles' },
-  scout:  { hair: '#3b2a52', skin: '#ffd9bd', extra: 'scarf' },
-  quill:  { hair: '#f0a8c8', skin: '#ffe0c7', extra: 'beret' },
-  maple:  { hair: '#8a4b2a', skin: '#ffd9bd', extra: 'apron' },
-  echo:   { hair: '#37c9c0', skin: '#f3c3a0', extra: 'phones' },
-  ledger: { hair: '#2a2f45', skin: '#ffd9bd', extra: 'glasses' },
-};
-
-function paintPerson(g, id, color, step) {
-  const look = LOOKS[id] ?? { hair: '#4a3426', skin: '#ffd9bd', extra: '' };
-  const px = (c, x, y, w = 1, h = 1) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
-  const dark = '#14102a';
-  // legs and boots, alternating while walking
-  const l = step === 1 ? -1 : 0, r = step === 2 ? -1 : 0;
-  px(dark, 6, 22 + l, 4, 5); px(dark, 11, 22 + r, 4, 5);
-  px('#6a4a3a', 6, 26 + l, 4, 1); px('#6a4a3a', 11, 26 + r, 4, 1);
-  // coat
-  px(dark, 4, 14, 13, 10); px(color, 5, 15, 11, 8); px(color, 4, 20, 13, 3);
-  px('#00000040', 13, 15, 3, 8); px('#ffffff55', 6, 15, 2, 6); px('#e9c46a', 10, 16, 1, 6);
-  // arms
-  px(color, 3, 16 + l, 2, 5); px(color, 16, 16 + r, 2, 5);
-  px(look.skin, 3, 21 + l, 2, 2); px(look.skin, 16, 21 + r, 2, 2);
-  // head
-  px(dark, 3, 3, 15, 12); px(look.skin, 5, 6, 11, 8);
-  px(look.hair, 4, 3, 13, 4); px(look.hair, 4, 6, 2, 7); px(look.hair, 15, 6, 2, 7);
-  px(look.hair, 7, 7, 3, 1); px(look.hair, 12, 7, 2, 1); px('#ffffff55', 6, 4, 5, 1);
-  // eyes with a catchlight, and blush
-  px(dark, 7, 9, 2, 3); px(dark, 12, 9, 2, 3); px('#fff', 7, 9); px('#fff', 12, 9);
-  px('#ff8fa8', 6, 12, 2, 1); px('#ff8fa8', 13, 12, 2, 1);
-  switch (look.extra) {
-    case 'cap': px(dark, 4, 1, 13, 4); px(color, 5, 1, 11, 3); px('#ffd36b', 10, 2, 2, 1); px(color, 3, 14, 3, 12); break;
-    case 'goggles': px('#caa24a', 5, 4, 11, 2); px('#8fe8ff', 6, 4, 3, 2); px('#8fe8ff', 12, 4, 3, 2); break;
-    case 'scarf': px('#ff5d73', 5, 14, 11, 2); px('#ff5d73', 15, 15, 3, 6); break;
-    case 'beret': px(color, 4, 1, 12, 4); px(color, 6, 0, 7, 1); px(dark, 10, 0, 1, 1); break;
-    case 'apron': px('#fff1dc', 7, 17, 7, 7); px('#ff8fa8', 9, 19, 3, 2); break;
-    case 'phones': px(dark, 4, 2, 13, 2); px('#ff4fa3', 2, 8, 3, 5); px('#ff4fa3', 16, 8, 3, 5); break;
-    case 'glasses': px('#e9c46a', 6, 8, 4, 1); px('#e9c46a', 11, 8, 4, 1); px('#e9c46a', 10, 9, 1, 1); px('#e9c46a', 6, 12, 4, 1); px('#e9c46a', 11, 12, 4, 1); break;
-  }
-}
-
-export function personFrames(id, color) {
-  return [0, 1, 2].map(step => {
-    const t = canvas(21, 28, g => paintPerson(g, id, color, step));
-    t.magFilter = THREE.NearestFilter;
-    t.minFilter = THREE.NearestFilter;
-    t.generateMipmaps = false;
-    return t;
+// Soft smoke puff for reactor stacks.
+export function smokeTexture() {
+  return canvas(128, 128, g => {
+    const rand = seeded(3);
+    for (let i = 0; i < 18; i++) {
+      const x = 34 + rand() * 60, y = 34 + rand() * 60, r = 16 + rand() * 30;
+      const p = g.createRadialGradient(x, y, 0, x, y, r);
+      p.addColorStop(0, 'rgba(200,210,205,.22)'); p.addColorStop(1, 'rgba(200,210,205,0)');
+      g.fillStyle = p; g.fillRect(0, 0, 128, 128);
+    }
   });
 }
 
-export function portraitUrl(id, color) {
-  const c = document.createElement('canvas');
-  c.width = 21; c.height = 18;
-  paintPerson(c.getContext('2d'), id, color, 0);
-  return c.toDataURL();
+// Warm wooden floor boards for the rooms.
+export function woodTexture() {
+  const rand = seeded(23);
+  const t = canvas(256, 256, (g, w) => {
+    for (let y = 0; y < w; y += 32) {
+      const k = rand();
+      g.fillStyle = `rgb(${120 + k * 30},${78 + k * 20},${48 + k * 12})`; g.fillRect(0, y, w, 31);
+      g.fillStyle = '#00000033'; g.fillRect(0, y + 31, w, 1);
+      g.fillRect(Math.floor(rand() * w), y, 1, 31);
+    }
+  });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+
+// Wet asphalt: dark, slightly blotchy, used as a translucent layer over the mirror so puddles show.
+export function streetTexture() {
+  const rand = seeded(11);
+  const t = canvas(1024, 1024, (g, w) => {
+    g.fillStyle = '#0b0d14'; g.fillRect(0, 0, w, w);
+    for (let i = 0; i < 9000; i++) {
+      g.fillStyle = rand() < 0.5 ? '#ffffff06' : '#00000030';
+      g.fillRect(rand() * w, rand() * w, 1 + rand() * 3, 1 + rand() * 3);
+    }
+    // puddles: transparent holes let the reflection through
+    g.globalCompositeOperation = 'destination-out';
+    for (let i = 0; i < 70; i++) {
+      const x = rand() * w, y = rand() * w, r = 20 + rand() * 90;
+      const p = g.createRadialGradient(x, y, 0, x, y, r);
+      p.addColorStop(0, 'rgba(0,0,0,.85)'); p.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = p; g.beginPath(); g.ellipse(x, y, r * 1.6, r, rand() * 3, 0, 7); g.fill();
+    }
+  });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
 }

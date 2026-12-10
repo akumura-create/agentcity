@@ -1,6 +1,6 @@
 # Agent City
 
-A small 3D city where a team of AI agents drafts work for your business, and nothing goes anywhere until you approve it.
+An industrial night city where a team of AI agents runs a portfolio of small online money-making ventures on autopilot. Safe work is filed by itself; anything that spends money, goes public, contacts people, or touches accounts or legal waits for you.
 
 ## Start
 - **Start Agent City.bat**: real agents (uses your Claude Code sign-in and plan usage). http://localhost:5190
@@ -8,29 +8,48 @@ A small 3D city where a team of AI agents drafts work for your business, and not
 
 Needs Node 20+. No `npm install` needed.
 
-## The day
-1. **Run shift**: the team meets in the plaza, the manager picks up to 4 tasks, the others draft them (about 40 seconds, 5 agent runs).
-2. **Needs your OK**: Approve (saves a `.md` file to `outbox/`), Hold, Redo with a note, or Reject. Notes are remembered by that agent.
-3. **Morning brief**: what happened and what the manager suggests.
-4. Click a building or a name to talk to that agent.
-5. Click the goal bar to log a sale. Only logged sales count.
+## How it runs
+1. **Start the day**: one tap in Overview and the team works for the next 16 hours (change it in Settings) without you. Shifts are spread across the day so the daily run limit lasts until the end; the card shows when the next one starts. **End the day early** stops new shifts.
+2. **Right now**: Overview lists what every agent is doing at this moment, how long they have been at it and which venture it is for. Tap an agent (in the list, the dock or the city) for their current task, what is queued for them, everything they finished, their latest moves, and a chat.
+3. **Autopilot** (on by default): between workdays, every 4 hours while the app is open, the team meets at the helix, the manager (Atlas) updates the venture portfolio and hands out up to 4 tasks. It never starts a shift that would go past the daily run limit.
+4. **Ventures**: Atlas keeps 3 to 5 different money-making ventures alive (store, flipping, digital product, content channel, web tool, service). Nova researches new ones. Each venture moves idea → testing → active, or gets dropped with a reason so it is not retried. Each venture shows who is on it now and the team's own next move (never "owner confirms").
+5. **Filed by autopilot**: safe drafts are saved to `outbox/` straight away. Video scripts become videos straight away.
+6. **Needs you**: only things that spend money, contact people, or involve accounts or legal. Approve, Later, Redo with a note, or Reject. Notes are remembered by that agent.
+7. **Self-improvement**: the manager writes a team playbook from what was approved, rejected and logged; agents also keep their own short lessons. Both go into every future prompt.
+8. The **Control Center** on the right shows today's work, the ventures, what needs you, and everything that happened. Tap the ring to log a sale. Tap an agent in the dock or in the city to talk to them.
 
-In **Settings**: describe your business, set the monthly goal, and optionally a daily shift time (the app has to be running).
+In **Settings**: the mission, what already exists, the monthly goal, how often autopilot runs, and an optional fixed daily shift time. The switch in Overview turns autopilot off, so every draft waits for you again.
+
+## What it actually does on its own
+- **Builds web tools and pages** (Forge, "site"): they go live on this computer straight away at `http://localhost:5190/sites/...` and show up under **Built by the team**.
+- **Makes products to sell** (Forge, "printable"): planners, templates and workbooks become finished PDFs in `products/`, with a listing file next to them.
+- **Makes and posts videos** from Quill's scripts: each finished video is scheduled through vidIQ for the next free 6 PM slot, one a day, to your connected accounts.
+- **Publishes sites to the web** by itself once publishing is set up (GitHub Pages, free, see below).
+Both are on by default. Turn either off in Settings and they come back to one tap each.
+- **Researches** with real web searches, keeps the venture portfolio up to date, and learns from what worked.
+
+Red cards in **Needs you** are things only you can do with your own hands or accounts (for example putting a PDF up on Gumroad, which does not let apps create products, or anything that spends money). Normal cards are one tap.
+
+## Publishing sites (one-time setup)
+1. On GitHub, create an empty **public** repository, for example `sites`.
+2. Create a fine-grained token (GitHub, Settings, Developer settings, Fine-grained tokens) for just that repository with **Contents: Read and write**, **Pages: Read and write** and **Administration: Read and write**.
+3. Paste the token into `data/github-token.txt`, and in **Settings** put `your-name/sites` under "Publish sites to this GitHub repo".
+Pages appear at `https://your-name.github.io/sites/<page>/`. Keep the token private.
 
 ## Safety
 - Agents run with `claude -p --restricted --safe-mode --strict-mcp-config`: no shell, no files, no connectors, no personal settings. Only the researcher can search the web.
-- Approving saves a file. It does not publish, send, buy or trade.
+- Approving (by you or by autopilot) saves a file. It does not publish, send, buy or trade. Posting to Instagram or YouTube always needs your confirmation on screen.
 - The server listens on this computer only and rejects other websites.
 - At most 30 agent runs a day (`maxRunsPerDay` in `data/config.json`).
 
 ## Change the team
-Edit `data/config.json` and restart: name, role, colour, model, brief. The first agent is the manager. Up to 8 appear in the city. The only tool that can be granted is `WebSearch`.
+Edit `data/config.json` and restart: name, role, colour, model, brief. The first agent is the manager. Up to 8 appear in the city. The only tool that can be granted is `WebSearch`. Nova (ventures) is added once to older teams; set `"noVenturesAgent": true` to keep it out.
 
 ## Files
-`server.js` (API) · `lib/` (engine, runner, storage) · `public/` (city and dashboard) · `data/` (your state) · `outbox/` (approved work) · `npm test`
+`server.js` (API) · `lib/` (engine, runner, storage, workshop, risk, video) · `public/` (city and dashboard) · `data/` (your state) · `outbox/` (approved work) · `npm test`
 
 ## Ideas borrowed from
-[pixel-agents](https://github.com/pixel-agents-hq/pixel-agents) (agents as characters, waiting states), [agent-office-3d](https://github.com/vitormenoli/agent-office-3d) (loopback and origin checks), [AI-Office](https://github.com/halilbaris/AI-Office) ("needs you" queue). No code was copied. three.js is bundled under MIT (`public/vendor/LICENSE`).
+[AI Town](https://github.com/a16z-infra/ai-town) (a town of agents you can watch), [Voyager](https://voyager.minedojo.org) (an automatic curriculum and a growing skill library, here the venture portfolio and playbook), [pixel-agents](https://github.com/pixel-agents-hq/pixel-agents) (agents as characters, waiting states), [agent-office-3d](https://github.com/vitormenoli/agent-office-3d) (loopback and origin checks), [AI-Office](https://github.com/halilbaris/AI-Office) ("needs you" queue). No code was copied. three.js is bundled under MIT (`public/vendor/LICENSE`).
 
 ## Sales from Gumroad
 Put your Gumroad access token (Gumroad settings, Advanced, create an application, Generate access token) in `data/gumroad-token.txt`. The city then reads this month's sales every 10 minutes, before Gumroad fees. The app only reads, but the token itself may be able to do more, so keep it private.
@@ -39,4 +58,4 @@ Put your Gumroad access token (Gumroad settings, Advanced, create an application
 The **Posts** button schedules a video from `../fresh-start/videos` to your connected Instagram and YouTube. It uses the vidIQ connector in your Claude Code, one tool per step, and sends nothing until you confirm it on screen. Each step uses a little of your Claude plan. To change or cancel a scheduled post, ask Claude in a chat or use vidIQ.
 
 ## Videos from scripts
-Approve a draft from a video agent and the city builds the video (or use **Make video** in **Posts** for any approved draft). It uses real app screens, captions and a voiceover, then fills in the title, caption and next free 6 PM. You watch it and confirm before anything is posted. Needs `npm install` here and Microsoft Edge. If npm blocks the install scripts, run `npm install-scripts approve ffmpeg-static onnxruntime-node` and install again.
+A filed or approved draft from the video agent becomes a video straight away (or use **Make video** in **Posts** for any approved draft). The format follows what keeps people watching on Shorts and Reels: a hook in the first second, a split screen (the story on top, a looping neon tunnel below), big captions 2 or 3 words at a time with the spoken word highlighted, quick punch-in cuts with a soft whoosh, a progress bar, and an ending that loops back to the start. Drop royalty-free music you own into `assets/music/` and it is mixed in quietly. The city fills in the title, caption and next free 6 PM. You watch it and confirm before anything is posted. Needs `npm install` here and Microsoft Edge. If npm blocks the install scripts, run `npm install-scripts approve ffmpeg-static onnxruntime-node` and install again.

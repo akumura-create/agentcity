@@ -9,8 +9,9 @@ import { fetchSales } from '../lib/gumroad.js';
 import { claudeArgs, createDemoRunner } from '../lib/runner.js';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'agentcity-'));
-function setup(run = createDemoRunner({ delayMs: 0 }), demo = true) {
+function setup(run = createDemoRunner({ delayMs: 0 }), demo = true, autopilot = false) {
   const dir = tmp(), store = createStore(dir);
+  store.config.autopilot = autopilot;
   return { dir, store, engine: createEngine({ store, run, demo, outbox: path.join(dir, 'outbox') }) };
 }
 
@@ -26,7 +27,7 @@ test('agents are locked down', () => {
   assert.equal(claudeArgs({ system: 's' }).at(-1), '');
 });
 
-test('a shift produces drafts and a brief, and nothing is auto-approved', async () => {
+test('with autopilot off, a shift produces drafts and a brief, and nothing is auto-approved', async () => {
   const { engine, dir } = setup();
   await engine.runShift();
   const s = engine.snapshot();
@@ -119,4 +120,100 @@ test('a broken data file is never silently overwritten', () => {
   const dir = tmp();
   fs.writeFileSync(path.join(dir, 'state.json'), '{oops');
   assert.throws(() => createStore(dir), /not valid JSON/);
+});
+
+test('autopilot files safe drafts and holds anything that spends money or goes public', async () => {
+  let n = 0;
+  const { engine, dir } = setup(async ({ prompt }) => {
+    if (prompt.includes('"assignments"')) return JSON.stringify({ headline: 'h', assignments: [{ agent: 'scout', task: 'a' }, { agent: 'maple', task: 'b' }, { agent: 'echo', task: 'c' }] });
+    n++;
+    if (n === 1) return '{"title":"Research note","summary":"three ideas","body":"x","needsOwner":""}';
+    if (n === 2) return '{"title":"Store plan","summary":"s","body":"x","needsOwner":"Needs $29 for a Shopify plan"}';
+    return '{"title":"Buy 20 thrifted lamps to flip","summary":"s","body":"x"}';
+  }, true, true);
+  await engine.runShift();
+  const items = engine.snapshot().items;
+  const filed = items.filter(i => i.status === 'approved');
+  assert.equal(filed.length, 1);
+  assert.ok(filed[0].auto && fs.existsSync(filed[0].file));
+  assert.ok(fs.existsSync(path.join(dir, 'outbox')));
+  const held = items.filter(i => i.status === 'waiting');
+  assert.equal(held.length, 2);
+  assert.ok(held.every(i => i.risk));
+});
+
+test('the manager runs a portfolio of ventures and a playbook', async () => {
+  const { engine, store } = setup();
+  await engine.runShift();
+  const s = engine.snapshot();
+  assert.equal(s.ventures.length, 3);
+  assert.ok(new Set(s.ventures.map(v => v.model)).size >= 3);
+  assert.ok(s.items.some(i => i.ventureId === s.ventures[0].id));
+  assert.equal(s.playbook.length, 1);
+  assert.ok(store.config.agents.some(a => a.id === 'nova'));
+  // updates by id, never duplicates, and dropping keeps the reason
+  let prompt = '';
+  const again = createEngine({ store, demo: true, outbox: tmp(), run: async p => {
+    if (p.prompt.includes('"assignments"')) { prompt = p.prompt; return JSON.stringify({ headline: 'h', assignments: [{ agent: 'scout', task: 't' }], ventures: [{ id: s.ventures[2].id, status: 'dropped', reason: 'no margin' }] }); }
+    return '{"title":"t","body":"b"}';
+  } });
+  await again.runShift();
+  assert.match(prompt, /Printable planners/);
+  const dropped = again.snapshot().ventures.find(v => v.id === s.ventures[2].id);
+  assert.equal(dropped.status, 'dropped');
+  assert.equal(dropped.reason, 'no margin');
+});
+
+test('autopilot shifts come every few hours and only when a whole shift fits', () => {
+  const { engine, store } = setup(undefined, true, true);
+  store.config.autoShiftEveryHours = 4;
+  assert.equal(engine.autoDue(), true);
+  store.state.lastShiftAt = Date.now() - 3600 * 1000;
+  assert.equal(engine.autoDue(), false);
+  store.state.lastShiftAt = Date.now() - 5 * 3600 * 1000;
+  store.state.runs = { [new Date().toISOString().slice(0, 10)]: 0 };
+  assert.equal(engine.autoDue(), true);
+  store.config.maxRunsPerDay = 3;
+  assert.equal(engine.autoDue(), false);
+  store.config.maxRunsPerDay = 30;
+  engine.updateSettings({ autopilot: false });
+  assert.equal(engine.autoDue(), false);
+});
+
+test('next steps never wait on the owner, and the shift shows who is on what', async () => {
+  let seen;
+  const { engine, store } = setup(async ({ prompt }) => {
+    if (prompt.includes('"assignments"')) return JSON.stringify({ headline: 'go', assignments: [{ agent: 'scout', task: 'dig', venture: 'Mugs' }],
+      ventures: [{ name: 'Mugs', model: 'store', nextStep: 'Owner confirms the supplier' }, { name: 'Pins', nextStep: 'Build a landing page' }] });
+    seen = structuredClone(engine.snapshot());
+    return '{"title":"Notes","summary":"s","body":"b","needsOwner":"Review the draft"}';
+  }, true, true);
+  await engine.runShift();
+  const [mugs, pins] = store.state.ventures;
+  assert.doesNotMatch(mugs.nextStep, /owner|confirm/i);
+  assert.equal(pins.nextStep, 'Build a landing page');
+  assert.equal(seen.status.scout.state, 'working');
+  assert.equal(seen.status.scout.ventureId, mugs.id);
+  assert.equal(seen.shift.jobs[0].state, 'working');
+  assert.equal(engine.snapshot().items[0].status, 'approved');
+});
+
+test('one click starts a workday that paces shifts until it ends', async () => {
+  const { engine, store } = setup(undefined, false, true);
+  store.config.maxRunsPerDay = 25; store.config.maxTasksPerShift = 4;
+  assert.equal(engine.workdayDue(), false);
+  engine.startDay(10);
+  const t0 = Date.now();
+  assert.equal(engine.workdayDue(t0), true);
+  engine.workdayTry();
+  assert.equal(engine.autoDue(), false);
+  await engine.runShift();
+  assert.equal(store.state.workday.shifts, 1);
+  // 20 runs left = 4 more shifts over ~10 hours: about two hours apart.
+  const next = engine.snapshot().nextShiftAt;
+  assert.ok(next - t0 > 100 * 60e3 && next - t0 < 140 * 60e3, String((next - t0) / 60e3));
+  assert.equal(engine.workdayDue(t0 + 30 * 60e3), false);
+  assert.equal(engine.workdayDue(next + 1000), true);
+  assert.equal(engine.workdayDue(t0 + 11 * 3600e3), false);
+  assert.equal(store.state.workday, null);
 });

@@ -1,0 +1,200 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>html,body{margin:0;background:#000;overflow:hidden}canvas{display:block}</style>
+</head><body><canvas id="c" width="1080" height="1920"></canvas>
+<script>
+// Draws one frame of a vertical short at a given time. Everything is a pure function of time,
+// so the renderer can step through frames one by one and the captions stay in sync with the voice.
+const c = document.getElementById('c'), g = c.getContext('2d');
+const W = 1080, H = 1920, SPLIT = 1080;
+const FONT = '"Segoe UI Black", "Arial Black", "Helvetica Neue", Arial, sans-serif';
+const PALETTES = {
+  story: ['#0b1026', '#2a0f4a', '#5ee7ff', '#ff4fd8'],
+  list: ['#06141a', '#0b2f3a', '#30d158', '#64d2ff'],
+  pov: ['#1a0b14', '#3a0f2a', '#ff9f0a', '#ff375f'],
+};
+let D = null, P = PALETTES.story;
+const images = [];
+
+window.setup = data => {
+  D = data;
+  P = PALETTES[data.style] || PALETTES.story;
+  return Promise.all(data.scenes.map((s, i) => new Promise(res => {
+    if (!s.shot) return res();
+    const img = new Image();
+    img.onload = () => { images[i] = img; res(); };
+    img.onerror = () => res();
+    img.src = s.shot;
+  })));
+};
+
+const ease = x => 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3);
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+
+function rounded(x, y, w, h, r) {
+  g.beginPath();
+  g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
+  g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+}
+
+function wrap(text, max, size) {
+  g.font = `900 ${size}px ${FONT}`;
+  const words = text.split(/\s+/), lines = [];
+  let cur = '';
+  for (const w of words) {
+    const t = cur ? `${cur} ${w}` : w;
+    if (g.measureText(t).width > max && cur) { lines.push(cur); cur = w; } else cur = t;
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+
+// ---- top half: the story ----
+function drawTop(s, i, t) {
+  const local = t - s.start, len = s.end - s.start;
+  const bg = g.createLinearGradient(0, 0, W, SPLIT);
+  bg.addColorStop(0, P[0]); bg.addColorStop(1, P[1]);
+  g.fillStyle = bg; g.fillRect(0, 0, W, SPLIT);
+  // slow moving light grid
+  g.save();
+  g.globalAlpha = 0.08; g.strokeStyle = '#fff'; g.lineWidth = 2;
+  const off = (t * 40) % 90;
+  for (let x = -90 + off; x < W; x += 90) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, SPLIT); g.stroke(); }
+  for (let y = -90 + off; y < SPLIT; y += 90) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+  g.restore();
+
+  // punch-in on each cut, then a slow push
+  const punch = 1 + 0.14 * (1 - ease(local / 0.22));
+  const push = 1 + 0.06 * clamp(local / len, 0, 1);
+  const k = punch * push;
+  g.save();
+  g.translate(W / 2, SPLIT / 2); g.scale(k, k); g.translate(-W / 2, -SPLIT / 2);
+  const img = images[i];
+  if (img) {
+    // the real app, as a floating phone screen
+    const w = 700, h = Math.min(860, w * img.height / img.width), x = (W - w) / 2, y = 150;
+    g.save();
+    g.shadowColor = P[2]; g.shadowBlur = 60;
+    rounded(x - 14, y - 14, w + 28, h + 28, 54); g.fillStyle = '#0d0d10'; g.fill();
+    g.restore();
+    g.save(); rounded(x, y, w, h, 42); g.clip();
+    g.drawImage(img, 0, 0, img.width, img.width * h / w, x, y, w, h);
+    g.restore();
+    // headline pill above
+    g.font = `900 54px ${FONT}`;
+    const tw = g.measureText(s.cap).width;
+    rounded((W - tw) / 2 - 34, 40, tw + 68, 86, 43); g.fillStyle = 'rgba(0,0,0,.55)'; g.fill();
+    g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(s.cap, W / 2, 85);
+  } else {
+    // big kinetic headline: words rise in one after another
+    const lines = wrap(s.cap.toUpperCase(), 900, 128);
+    const size = lines.length > 3 ? 104 : 128;
+    g.font = `900 ${size}px ${FONT}`;
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    const top = SPLIT / 2 - (lines.length - 1) * size * 0.55;
+    let n = 0;
+    lines.forEach((ln, li) => {
+      const y = top + li * size * 1.1;
+      const p = ease((local - n * 0.07) / 0.28);
+      n += ln.split(' ').length;
+      g.save();
+      g.globalAlpha = p;
+      g.translate(0, (1 - p) * 60);
+      const grad = g.createLinearGradient(0, y - size / 2, 0, y + size / 2);
+      grad.addColorStop(0, '#ffffff'); grad.addColorStop(1, li === lines.length - 1 ? P[2] : '#dfe6ff');
+      g.shadowColor = P[3]; g.shadowBlur = 40;
+      g.fillStyle = grad; g.fillText(ln, W / 2, y);
+      g.restore();
+    });
+  }
+  g.restore();
+  // flash on the cut
+  if (i > 0 && local < 0.1) { g.fillStyle = `rgba(255,255,255,${0.45 * (1 - local / 0.1)})`; g.fillRect(0, 0, W, SPLIT); }
+}
+
+// ---- bottom half: an endless neon tunnel with a bouncing orb, made for idle eyes ----
+function drawBottom(t) {
+  const y0 = SPLIT, h = H - SPLIT, cx = W / 2, cy = y0 + h * 0.45;
+  g.save();
+  g.beginPath(); g.rect(0, y0, W, h); g.clip();
+  g.fillStyle = '#04040a'; g.fillRect(0, y0, W, h);
+  const N = 16;
+  for (let k = N; k > 0; k--) {
+    const z = ((k - t * 2.2) % N + N) % N + 0.4;
+    const s = 900 / z;
+    const hue = (k * 24 + t * 50) % 360;
+    g.strokeStyle = `hsla(${hue}, 95%, 62%, ${clamp(1.4 - z / N * 1.4, 0, 1)})`;
+    g.lineWidth = Math.max(1.5, 14 / z);
+    const wob = Math.sin(t * 1.3 + k) * 30 / z;
+    rounded(cx - s + wob, cy - s * 0.62, s * 2, s * 1.24, s * 0.18);
+    g.stroke();
+  }
+  // floor lines rushing by
+  g.strokeStyle = 'rgba(120,160,255,.25)'; g.lineWidth = 2;
+  for (let i = -6; i <= 6; i++) { g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + i * 260, H); g.stroke(); }
+  // the orb
+  const bounce = Math.abs(Math.sin(t * 3.4));
+  const oy = cy + 230 - bounce * 260, ox = cx + Math.sin(t * 1.7) * 160;
+  const glow = g.createRadialGradient(ox, oy, 0, ox, oy, 120);
+  glow.addColorStop(0, 'rgba(255,255,255,1)'); glow.addColorStop(0.25, P[2]); glow.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = glow; g.beginPath(); g.arc(ox, oy, 120, 0, 7); g.fill();
+  // squash shadow
+  g.fillStyle = `rgba(0,0,0,${0.5 * bounce + 0.2})`;
+  g.beginPath(); g.ellipse(ox, cy + 290, 70 * (1.4 - bounce * 0.5), 14, 0, 0, 7); g.fill();
+  // seam shadow so captions sit on a clear edge
+  const seam = g.createLinearGradient(0, y0, 0, y0 + 160);
+  seam.addColorStop(0, 'rgba(0,0,0,.75)'); seam.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = seam; g.fillRect(0, y0, W, 160);
+  g.restore();
+}
+
+// ---- captions: 2 or 3 words at a time, the spoken word in colour with a pop ----
+function drawCaption(t) {
+  let chunk = null, scene = null;
+  for (const s of D.scenes) for (const ch of s.chunks) if (t >= ch[0].s - 0.05) { chunk = ch; scene = s; }
+  if (!chunk || t > scene.end + 0.05) return;
+  const size = 104, y = SPLIT;
+  g.font = `900 ${size}px ${FONT}`;
+  g.textAlign = 'left'; g.textBaseline = 'middle';
+  const words = chunk.map(x => x.w.toUpperCase());
+  const space = size * 0.28;
+  const widths = words.map(w => g.measureText(w).width);
+  let total = widths.reduce((a, b) => a + b, 0) + space * (words.length - 1);
+  const scale = total > 1000 ? 1000 / total : 1;
+  const appear = ease((t - chunk[0].s + 0.05) / 0.12);
+  g.save();
+  g.translate(W / 2, y);
+  g.scale(scale * (0.85 + 0.15 * appear), scale * (0.85 + 0.15 * appear));
+  let x = -total / 2;
+  const hot = (scene.hot || '').toUpperCase().replace(/[^\p{L}\p{N}]/gu, '');
+  let on = -1;
+  chunk.forEach((wd, i) => { if (t >= wd.s - 0.06) on = i; });
+  chunk.forEach((wd, i) => {
+    const active = i === on && t < wd.e + 0.1;
+    const pop = active ? 1 + 0.12 * (1 - ease((t - wd.s + 0.06) / 0.14)) : 1;
+    const clean = words[i].replace(/[^\p{L}\p{N}]/gu, '');
+    g.save();
+    g.translate(x + widths[i] / 2, 0); g.scale(pop, pop); g.rotate(active ? -0.02 : 0);
+    g.lineJoin = 'round'; g.lineWidth = 22; g.strokeStyle = '#000'; g.strokeText(words[i], -widths[i] / 2, 0);
+    g.fillStyle = active ? (hot && clean === hot ? '#30d158' : '#ffd60a') : '#ffffff';
+    g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 18; g.shadowOffsetY = 6;
+    g.fillText(words[i], -widths[i] / 2, 0);
+    g.restore();
+    x += widths[i] + space;
+  });
+  g.restore();
+}
+
+window.draw = t => {
+  if (!D) return;
+  let i = D.scenes.findIndex(s => t < s.end);
+  if (i < 0) i = D.scenes.length - 1;
+  drawTop(D.scenes[i], i, t);
+  drawBottom(t);
+  drawCaption(t);
+  // progress bar: people stay when they can see the end coming
+  g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(0, 0, W, 10);
+  g.fillStyle = '#fff'; g.fillRect(0, 0, W * clamp(t / D.total, 0, 1), 10);
+};
+</script>
+</body></html>

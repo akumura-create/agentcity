@@ -9,18 +9,28 @@ import { fetchSales } from './lib/gumroad.js';
 import { createVidiq } from './lib/vidiq.js';
 import { createStudio } from './lib/video.js';
 import { createPosts } from './lib/posts.js';
+import { createWorkshop } from './lib/workshop.js';
 import { claudeAvailable, createClaudeRunner, createDemoRunner } from './lib/runner.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(ROOT, 'public');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
+const FILE_TYPES = { ...TYPES, '.pdf': 'application/pdf', '.md': 'text/plain; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json' };
 
-export function createApp({ dataDir, outbox, demo, run, vidiq, renderVideo, siteDir = path.join(ROOT, '..', 'fresh-start', 'site'), videoDir = path.join(ROOT, '..', 'fresh-start', 'videos') }) {
+export function createApp({ dataDir, outbox, demo, run, vidiq, renderVideo, pdf, fetchFn, root = ROOT, siteDir = path.join(ROOT, '..', 'fresh-start', 'site'), videoDir = path.join(ROOT, '..', 'fresh-start', 'videos') }) {
   const store = createStore(dataDir);
   const clients = new Set();
   const push = () => { for (const res of clients) res.write('data: changed\n\n'); };
+  let studio, workshop;
+  const isVideoAgent = item => /video/i.test(store.config.agents.find(a => a.id === item.agentId)?.role ?? '');
   const engine = createEngine({
     store, outbox, demo, onChange: push,
+    // Scripts filed by autopilot become videos straight away. Making a video only writes a file.
+    onApproved: item => {
+      if (isVideoAgent(item) && studio) studio.make(item).catch(() => {});
+      else workshop?.build(item).catch(e => console.error('Workshop:', e.message));
+    },
+    onAction: item => workshop.run(item),
     run: run ?? (demo ? createDemoRunner() : createClaudeRunner(path.join(dataDir, 'sandbox'))),
   });
 
@@ -29,8 +39,9 @@ export function createApp({ dataDir, outbox, demo, run, vidiq, renderVideo, site
     call: vidiq ?? (demo ? async () => { throw new Error('Posting is off in demo mode'); } : createVidiq(path.join(dataDir, 'sandbox'))),
   });
 
-  const studio = createStudio({
-    ask: engine.planVideo, log: engine.note, videoDir, siteDir, onChange: push,
+  workshop = createWorkshop({ engine, store, root, posts, demo, ...(pdf ? { pdf } : {}), ...(fetchFn ? { fetchFn } : {}) });
+  studio = createStudio({
+    ask: engine.planVideo, log: engine.note, videoDir, siteDir, onChange: push, onVideo: v => workshop.video(v),
     renderVideo: renderVideo ?? (demo ? async () => { throw new Error('Video making is off in demo mode'); } : undefined),
   });
   const approvedItem = itemId => {
@@ -40,9 +51,7 @@ export function createApp({ dataDir, outbox, demo, run, vidiq, renderVideo, site
   };
   // Approving a draft from a video agent starts its video straight away.
   const decide = (itemId, decision, note) => {
-    const item = engine.decide(itemId, decision, note);
-    if (decision === 'approve' && /video/i.test(store.config.agents.find(a => a.id === item.agentId)?.role ?? '')) studio.make(item).catch(() => {});
-    return item;
+    return engine.decide(itemId, decision, note);
   };
   const postsView = () => {
     const view = posts.snapshot();
@@ -67,7 +76,7 @@ export function createApp({ dataDir, outbox, demo, run, vidiq, renderVideo, site
     if (req.headers.origin && req.headers.origin !== `http://${host}`) return send(res, 403, { error: 'Forbidden' });
     const url = new URL(req.url, `http://${host}`);
     try {
-      if (req.method === 'GET' && url.pathname === '/api/state') return send(res, 200, engine.snapshot());
+      if (req.method === 'GET' && url.pathname === '/api/state') return send(res, 200, { ...engine.snapshot(), publishReady: workshop.publishReady() });
       if (req.method === 'GET' && url.pathname === '/api/posts') return send(res, 200, postsView());
       if (req.method === 'GET' && url.pathname === '/api/stream') {
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
@@ -78,6 +87,10 @@ export function createApp({ dataDir, outbox, demo, run, vidiq, renderVideo, site
       if (req.method === 'POST') {
         if (!/^application\/json/.test(req.headers['content-type'] ?? '')) return send(res, 415, { error: 'JSON only' });
         const b = await readBody(req);
+        if (url.pathname === '/api/day') {
+          if (b.stop) engine.stopDay(); else { engine.startDay(b.hours); setTimeout(work, 10); }
+          return send(res, 200, { ok: true });
+        }
         if (url.pathname === '/api/shift') {
           if (engine.snapshot().shift) return send(res, 409, { error: 'A shift is already running' });
           engine.runShift().catch(e => console.error('Shift:', e.message));
@@ -98,6 +111,18 @@ export function createApp({ dataDir, outbox, demo, run, vidiq, renderVideo, site
         const name = decodeURIComponent(url.pathname.slice(8));
         if (posts.snapshot().videos.includes(name)) return send(res, 200, fs.readFileSync(path.join(videoDir, name)), 'video/mp4');
       }
+      // What the team built. Sites run in a sandbox, so their scripts cannot call this API.
+      const made = /^\/(sites|products)\/([a-z0-9][a-z0-9-]{0,80})\/([A-Za-z0-9._-]*)$/.exec(url.pathname);
+      if (req.method === 'GET' && made) {
+        const dir = made[1] === 'sites' ? workshop.sitesDir : workshop.productsDir;
+        const file = path.join(dir, made[2], made[3] || 'index.html');
+        if (file.startsWith(dir + path.sep) && FILE_TYPES[path.extname(file)] && fs.existsSync(file)) {
+          res.writeHead(200, { 'content-type': FILE_TYPES[path.extname(file)], 'cache-control': 'no-store', 'x-content-type-options': 'nosniff',
+            'content-security-policy': 'sandbox allow-scripts allow-forms allow-popups allow-modals; connect-src \'none\'' });
+          return res.end(fs.readFileSync(file));
+        }
+        return send(res, 404, { error: 'Not found' });
+      }
       if (req.method === 'GET') {
         const file = path.join(PUBLIC, url.pathname === '/' ? 'index.html' : url.pathname);
         if (file.startsWith(PUBLIC + path.sep) && TYPES[path.extname(file)] && fs.existsSync(file)) {
@@ -110,13 +135,21 @@ export function createApp({ dataDir, outbox, demo, run, vidiq, renderVideo, site
     }
   });
 
-  const tick = setInterval(() => {
-    if (engine.scheduleDue()) {
+  function work() {
+    if (engine.workdayDue()) {
+      engine.workdayTry(); // one attempt per gap, even if it fails
+      engine.runShift().catch(e => console.error('Workday shift:', e.message));
+    } else if (engine.scheduleDue()) {
       store.state.lastShiftDay = localDay(); // one attempt per day, even if it fails
       store.save();
       engine.runShift().catch(e => console.error('Scheduled shift:', e.message));
+    } else if (!demo && engine.autoDue()) {
+      store.state.lastShiftAt = Date.now(); // one attempt per window, even if it fails
+      store.save();
+      engine.runShift().catch(e => console.error('Autopilot shift:', e.message));
     }
-  }, 30000);
+  }
+  const tick = setInterval(work, 30000);
   tick.unref();
 
   // Sales sync is on once you put your Gumroad access token in data/gumroad-token.txt.
@@ -139,7 +172,7 @@ export function createApp({ dataDir, outbox, demo, run, vidiq, renderVideo, site
   if (!demo) server.on('listening', syncSales);
   server.on('close', () => { clearInterval(tick); clearInterval(sales); });
 
-  return { server, engine, store };
+  return { server, engine, store, workshop };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

@@ -1,0 +1,142 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createStore } from '../lib/store.js';
+import { createEngine } from '../lib/engine.js';
+import { createWorkshop, nextSlot } from '../lib/workshop.js';
+import { createApp } from '../server.js';
+
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'workshop-'));
+const HTML = '<!doctype html><html><head><title>Tip jar</title></head><body>hi</body></html>';
+
+function setup({ fetchFn, scheduled = [], auto = false } = {}) {
+  const root = tmp(), store = createStore(path.join(root, 'data'));
+  Object.assign(store.config, { autoPost: auto, autoPublish: auto });
+  let workshop;
+  const engine = createEngine({ store, demo: false, outbox: path.join(root, 'outbox'), run: async () => '', onAction: item => workshop.run(item) });
+  const posts = {
+    snapshot: () => ({ posts: scheduled, accounts: [{ name: 'me', platform: 'YOUTUBE' }] }),
+    schedule: p => { scheduled.push({ ...p, at: new Date(p.at).toISOString(), state: 'scheduled' }); return { job: Promise.resolve() }; },
+  };
+  workshop = createWorkshop({ engine, store, root, posts, pdf: async (html, file) => fs.writeFileSync(file, '%PDF'), fetchFn });
+  return { root, store, engine, workshop, scheduled };
+}
+const item = (over = {}) => ({ id: 'abcd1234', agentId: 'forge', title: 'Tip jar', task: 't', body: HTML, ventureId: 'v1', make: 'site', ...over });
+
+test('a built page goes live on this computer and offers a one-tap publish', async () => {
+  const { root, engine, workshop } = setup();
+  await workshop.build(item());
+  assert.ok(fs.existsSync(path.join(root, 'sites', 'tip-jar-abcd', 'index.html')));
+  const s = engine.snapshot();
+  assert.equal(s.built[0].open, '/sites/tip-jar-abcd/');
+  const card = s.items.find(i => i.action?.type === 'publish_site');
+  assert.match(card.risk, /public/);
+  await workshop.build(item());
+  assert.equal(engine.snapshot().items.filter(i => i.action?.type === 'publish_site').length, 1, 'no duplicate cards');
+});
+
+test('a printable becomes a PDF and a listing task for the owner', async () => {
+  const { root, engine, workshop } = setup();
+  await workshop.build(item({ make: 'printable', title: '2027 Planner' }));
+  assert.ok(fs.existsSync(path.join(root, 'products', '2027-planner-abcd', '2027-planner-abcd.pdf')));
+  const card = engine.snapshot().items.find(i => i.action?.type === 'list_product');
+  assert.equal(card.action.url, 'https://app.gumroad.com/products/new');
+});
+
+test('publishing pushes the page to GitHub Pages only after the tap', async () => {
+  const calls = [];
+  const fetchFn = async (url, opts) => {
+    calls.push([opts.method, url.replace('https://api.github.com', '')]);
+    assert.equal(opts.headers.authorization, 'Bearer tok');
+    const ok = body => ({ ok: true, status: 200, json: async () => body });
+    if (url.endsWith('/repos/me/sites')) return ok({ default_branch: 'main' });
+    if (opts.method === 'GET' && url.includes('/contents/')) return { ok: false, status: 404, json: async () => ({}) };
+    if (opts.method === 'GET' && url.endsWith('/pages')) return { ok: false, status: 404, json: async () => ({}) };
+    if (opts.method === 'POST') return ok({ html_url: 'https://me.github.io/sites/' });
+    return ok({});
+  };
+  const { store, engine, workshop } = setup({ fetchFn });
+  fs.writeFileSync(path.join(store.dir, 'github-token.txt'), 'tok');
+  engine.updateSettings({ publishRepo: 'me/sites' });
+  await workshop.build(item());
+  assert.equal(calls.length, 0);
+  const card = engine.snapshot().items.find(i => i.action?.type === 'publish_site');
+  assert.match(card.summary, /me\.github\.io\/sites\/tip-jar-abcd/);
+  engine.decide(card.id, 'approve');
+  await new Promise(r => setTimeout(r, 20));
+  assert.deepEqual(calls.map(c => c[0]), ['GET', 'GET', 'PUT', 'GET', 'POST']);
+  const s = engine.snapshot();
+  assert.equal(s.items.find(i => i.id === card.id).status, 'approved');
+  assert.equal(s.built[0].published, 'https://me.github.io/sites/tip-jar-abcd/');
+});
+
+test('publishing without a token fails cleanly and says why', async () => {
+  const { engine, workshop } = setup();
+  await workshop.build(item());
+  const card = engine.snapshot().items.find(i => i.action?.type === 'publish_site');
+  engine.decide(card.id, 'approve');
+  await new Promise(r => setTimeout(r, 10));
+  const after = engine.snapshot().items.find(i => i.id === card.id);
+  assert.equal(after.status, 'failed');
+  assert.match(after.result, /token/);
+});
+
+test('a finished video becomes a ready post, scheduled only on the tap', async () => {
+  const { engine, workshop, scheduled } = setup();
+  workshop.video({ name: 'city-a-1.mp4', title: 'T', caption: 'C' });
+  const card = engine.snapshot().items.find(i => i.action?.type === 'schedule_post');
+  assert.equal(scheduled.length, 0);
+  assert.throws(() => engine.decide(card.id, 'redo', 'x'), /action/);
+  engine.decide(card.id, 'approve');
+  await new Promise(r => setTimeout(r, 10));
+  assert.equal(scheduled.length, 1);
+  assert.equal(engine.snapshot().items.find(i => i.id === card.id).status, 'approved');
+});
+
+test('the next post slot skips days already taken', () => {
+  const now = new Date(2026, 11, 10, 12, 0);
+  const first = nextSlot([], now);
+  assert.equal(new Date(first).getHours(), 18);
+  assert.equal(new Date(nextSlot([first], now)).getDate(), 11);
+});
+
+test('built sites are served sandboxed so they cannot drive the city', async t => {
+  const root = tmp();
+  const { server, workshop } = createApp({ dataDir: path.join(root, 'data'), outbox: path.join(root, 'out'), demo: true, root });
+  fs.mkdirSync(path.join(workshop.sitesDir, 'tip-jar-abcd'), { recursive: true });
+  fs.writeFileSync(path.join(workshop.sitesDir, 'tip-jar-abcd', 'index.html'), HTML);
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const r = await fetch(base + '/sites/tip-jar-abcd/');
+  assert.equal(r.status, 200);
+  assert.match(r.headers.get('content-security-policy'), /sandbox/);
+  assert.equal((await fetch(base + '/sites/..%2f..%2fserver.js/')).status, 404);
+  assert.equal((await fetch(base + '/sites/tip-jar-abcd/..%2f..%2fx.html')).status, 404);
+  // a sandboxed page sends Origin: null, which the API refuses
+  assert.equal((await fetch(base + '/api/state', { headers: { origin: 'null' } })).status, 403);
+});
+
+test('fully automatic: sites publish and videos get scheduled with no tap', async () => {
+  const calls = [];
+  const fetchFn = async (url, opts) => {
+    calls.push(opts.method);
+    const ok = body => ({ ok: true, status: 200, json: async () => body });
+    if (url.endsWith('/repos/me/sites')) return ok({ default_branch: 'main' });
+    if (opts.method === 'GET') return { ok: false, status: 404, json: async () => ({}) };
+    return ok({ html_url: 'https://me.github.io/sites/' });
+  };
+  const { store, engine, workshop, scheduled } = setup({ fetchFn, auto: true });
+  fs.writeFileSync(path.join(store.dir, 'github-token.txt'), 'tok');
+  engine.updateSettings({ publishRepo: 'me/sites' });
+  await workshop.build(item());
+  workshop.video({ name: 'clip.mp4', title: 'Clip', caption: 'c' });
+  await new Promise(r => setTimeout(r, 20));
+  const s = engine.snapshot();
+  assert.equal(s.items.filter(i => i.status === 'waiting').length, 0);
+  assert.ok(s.items.every(i => i.auto && i.status === 'approved'), JSON.stringify(s.items.map(i => [i.status, i.result])));
+  assert.equal(scheduled.length, 1);
+  assert.equal(calls.length, 5);
+});
