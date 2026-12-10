@@ -8,6 +8,7 @@ import { createEngine } from './lib/engine.js';
 import { fetchSales } from './lib/gumroad.js';
 import { youtubeViews } from './lib/outcomes.js';
 import { createVidiq } from './lib/vidiq.js';
+import { createWindsor } from './lib/windsor.js';
 import { createStudio } from './lib/video.js';
 import { createPosts } from './lib/posts.js';
 import { createWorkshop } from './lib/workshop.js';
@@ -18,7 +19,7 @@ const PUBLIC = path.join(ROOT, 'public');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
 const FILE_TYPES = { ...TYPES, '.pdf': 'application/pdf', '.md': 'text/plain; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json' };
 
-export function createApp({ dataDir, outbox, demo, run, vidiq, renderVideo, pdf, fetchFn, root = ROOT, siteDir = path.join(ROOT, '..', 'fresh-start', 'site'), videoDir = path.join(ROOT, '..', 'fresh-start', 'videos') }) {
+export function createApp({ dataDir, outbox, demo, run, vidiq, windsor, renderVideo, pdf, fetchFn, root = ROOT, siteDir = path.join(ROOT, '..', 'fresh-start', 'site'), videoDir = path.join(ROOT, '..', 'fresh-start', 'videos') }) {
   const store = createStore(dataDir);
   const clients = new Set();
   const push = () => { for (const res of clients) res.write('data: changed\n\n'); };
@@ -40,7 +41,7 @@ export function createApp({ dataDir, outbox, demo, run, vidiq, renderVideo, pdf,
     call: vidiq ?? (demo ? async () => { throw new Error('Posting is off in demo mode'); } : createVidiq(path.join(dataDir, 'sandbox'))),
   });
 
-  workshop = createWorkshop({ engine, store, root, posts, demo, ...(pdf ? { pdf } : {}), ...(fetchFn ? { fetchFn } : {}) });
+  workshop = createWorkshop({ engine, store, root, posts, demo, videoDir, windsor: windsor ?? (demo ? null : createWindsor(path.join(dataDir, 'sandbox'))), ...(pdf ? { pdf } : {}), ...(fetchFn ? { fetchFn } : {}) });
   studio = createStudio({
     ask: engine.planVideo, log: engine.note, videoDir, siteDir, onChange: push, onVideo: v => workshop.video(v),
     renderVideo: renderVideo ?? (demo ? async () => { throw new Error('Video making is off in demo mode'); } : undefined),
@@ -111,6 +112,7 @@ export function createApp({ dataDir, outbox, demo, run, vidiq, renderVideo, pdf,
           if (githubToken) workshop.saveToken(githubToken); else workshop.publishWaiting();
           return send(res, 200, { ok: true });
         }
+        if (url.pathname === '/api/backup/test') return send(res, 200, await workshop.testBackup());
         if (url.pathname === '/api/outcomes/refresh') { await checkOutcomes(); return send(res, 200, { ok: true }); }
         if (url.pathname === '/api/evolve') {
           if (engine.snapshot().shift || evolving) return send(res, 409, { error: 'The team is busy. Try again after this shift.' });

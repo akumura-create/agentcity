@@ -66,3 +66,11 @@ A filed or approved draft from the video agent becomes a video straight away (or
 - **Shipped** tab: every site, product and video that went out, with its link, status, YouTube views and Gumroad sales. Views are read from the public YouTube page every 6 hours (tap Check now to refresh). Sales come from your Gumroad token, if you added one.
 - **What is working**: each venture gets a verdict from real numbers: double down (sales, or 500+ views), keep testing, ship something, ship or drop (6+ pieces of work and nothing live), drop (live 14 days with under 100 views and no sales).
 - **Daily results review**: once a day, before the first shift, the manager reads the scoreboard and rewrites the playbook, gives each agent a coaching note, and drops ventures the numbers call dead. Guardrails: the safety rules and the money/accounts/legal gate live in code and cannot be changed; notes about spending, logins, accounts or skipping rules are thrown away; a venture is only dropped when its verdict says so; every review can be undone from the Shipped tab.
+
+## Backup poster (Windsor.ai)
+
+When vidIQ cannot post (YouTube's 3 uploads a day are used, out of credits, or not connected), Agent City posts the Instagram Reel through Windsor.ai instead, and YouTube waits in line for vidIQ. A post that may already have gone out is never sent again. The video is hosted on your GitHub Pages repo first, because Instagram needs a public link to fetch it.
+
+1. In claude.ai, open Settings, then Connectors, add "Windsor.ai for Social Media", and sign in.
+2. In Windsor.ai, connect your Instagram (Business or Creator) account.
+3. Restart Agent City, open Settings, tap **Test backup**, and keep the box ticked. Save.

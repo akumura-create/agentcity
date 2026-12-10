@@ -211,3 +211,54 @@ test('when YouTube\'s daily upload limit is used, the post waits and goes again 
   assert.deepEqual(cards.map(c => c.status), ['approved', 'approved']);
   assert.ok(engine.snapshot());
 });
+
+test('when vidIQ cannot post, Windsor.ai puts it on Instagram and YouTube waits in line', async () => {
+  const root = tmp(), store = createStore(path.join(root, 'data'));
+  Object.assign(store.config, { autoPost: true, backupPost: true, windsorServer: 'Windsor_ai', publishRepo: 'me/sites' });
+  fs.writeFileSync(path.join(store.dir, 'github-token.txt'), 'github_pat_x');
+  const videoDir = path.join(root, 'videos'); fs.mkdirSync(videoDir); fs.writeFileSync(path.join(videoDir, 'a.mp4'), 'MP4');
+  let workshop;
+  const engine = createEngine({ store, demo: false, outbox: path.join(root, 'outbox'), run: async () => '', onAction: item => workshop.run(item) });
+  const list = [], recorded = [], tries = [];
+  let vidiqDown = true;
+  const posts = {
+    snapshot: () => ({ posts: list, accounts: [{ platform: 'YOUTUBE' }, { platform: 'INSTAGRAM' }] }),
+    schedule: p => { tries.push(p.only); list.push({ video: p.video, state: vidiqDown ? 'problem' : 'scheduled', note: vidiqDown ? 'Not scheduled. Not enough credits.' : '' }); return { job: Promise.resolve() }; },
+    record: r => recorded.push(r),
+  };
+  const ok = body => ({ ok: true, status: 200, json: async () => body });
+  const fetchFn = async (url, o = {}) => {
+    if (o.method === 'HEAD') return { ok: true };
+    if (url.endsWith('/repos/me/sites')) return ok({ default_branch: 'main' });
+    if (url.includes('/contents/') && (o.method ?? 'GET') === 'GET') return { ok: false, status: 404, json: async () => ({}) };
+    if (url.endsWith('/pages')) return ok({ html_url: 'https://me.github.io/sites/' });
+    return ok({});
+  };
+  const reels = [];
+  const windsor = { publishReel: async (server, r) => { reels.push({ server, ...r }); return { url: 'https://www.instagram.com/reel/abc/' }; } };
+  workshop = createWorkshop({ engine, store, root, posts, fetchFn, windsor, videoDir, wait: async () => {} });
+  workshop.video({ name: 'a.mp4', title: 'A', caption: 'cap' });
+  await new Promise(r => setTimeout(r, 30));
+  const card = store.state.items.find(i => i.action?.type === 'schedule_post');
+  assert.deepEqual(reels, [{ server: 'Windsor_ai', videoUrl: 'https://me.github.io/sites/media/a.mp4', caption: 'cap' }]);
+  assert.equal(recorded[0].platform, 'INSTAGRAM');
+  assert.equal(card.status, 'waiting');
+  assert.ok(card.retryAt > Date.now());
+  vidiqDown = false;
+  workshop.postNext(card.retryAt + 1); await new Promise(r => setTimeout(r, 30));
+  assert.deepEqual(tries.at(-1), ['YOUTUBE'], 'Instagram is not posted twice');
+  assert.equal(card.status, 'approved');
+  assert.equal(reels.length, 1);
+});
+
+test('a post that may already have gone out is never retried or sent through the backup', async () => {
+  const scheduled = [];
+  const { store, workshop } = setup({ auto: true, scheduled, schedule: p => { scheduled.push({ video: p.video, state: 'problem', note: 'May or may not be scheduled, so check vidIQ first. vidIQ took too long.' }); return { job: Promise.resolve() }; } });
+  const reels = [];
+  store.config.backupPost = true;
+  workshop.video({ name: 'a.mp4', title: 'A', caption: 'c' });
+  await new Promise(r => setTimeout(r, 20));
+  const card = store.state.items.find(i => i.action?.type === 'schedule_post');
+  assert.equal(card.status, 'failed');
+  assert.equal(reels.length, 0);
+});

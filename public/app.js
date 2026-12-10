@@ -455,13 +455,16 @@ function showSettings() {
   const check = (label, on) => { const x = el('input', { type: 'checkbox', checked: !!on }); return [x, el('label', { className: 'row small' }, x, label)]; };
   const [autoPost, postRow] = check('Post finished videos by itself (one a day, 6 PM)', c.autoPost);
   const [autoPublish, pubRow] = check('Publish finished sites to the web by itself', c.autoPublish);
+  const [backupPost, backupRow] = check('If vidIQ cannot post, use Windsor.ai to post to Instagram', c.backupPost);
+  const backupNote = el('p', { className: 'muted small' }, c.windsorServer ? (c.backupPost ? 'Backup poster is ready (Windsor.ai, Instagram Reels).' : 'Windsor.ai found. Tick the box above to use it.') : 'Backup poster not set up. Connect Windsor.ai in Claude, then tap Test backup.');
+  const testBackup = el('button', { onclick: async () => { backupNote.textContent = 'Looking for Windsor.ai… (about a minute)'; const r = await post('/api/backup/test'); backupNote.textContent = r ? r.note : 'Windsor.ai was not found. See the steps in README.'; if (r) backupPost.checked = !!r.instagram; } }, 'Test backup');
   show({ type: 'settings' }, el('h2', {}, 'Settings'),
     field('Mission (what the whole city is for)', mission),
     field('What exists already', business), field('Monthly goal', goal),
     field('A workday lasts', hours),
     field('During a workday, start a shift', gap),
     field('Agent runs per day (each shift uses about 5, each video 1)', runs),
-    postRow, pubRow,
+    postRow, pubRow, backupRow, el('div', { className: 'row' }, el('span', { className: 'grow' }, backupNote), testBackup),
     field('Between workdays, autopilot shifts (while the app is open)', every),
     field('Also run a shift every day at (empty = off)', at),
     field('Publish sites to this GitHub repo (owner/name)', repo),
@@ -469,7 +472,7 @@ function showSettings() {
     el('p', { className: 'muted small' }, S.publishReady ? (c.autoPublish ? 'Publishing is set up. New sites go live by themselves.' : 'Publishing is set up. Each new site asks you once before it goes public.') : 'Paste a GitHub token above (see README). It is saved only on this computer. Until then, Publish cards are red.'),
     el('p', { className: 'muted small' }, `Agent runs today: ${S.runsToday} of ${c.maxRunsPerDay}. Each run uses your Claude plan. The count resets at midnight. A workday that runs out waits for midnight, then carries on.`),
     el('button', { className: 'primary big', onclick: async () => {
-      if (await post('/api/settings', { mission: mission.value, business: business.value, monthlyGoal: goal.value, autoShiftEveryHours: Number(every.value), workdayHours: Number(hours.value), shiftGapMinutes: Number(gap.value), maxRunsPerDay: Number(runs.value), autoPost: autoPost.checked, autoPublish: autoPublish.checked, dailyShiftAt: at.value, publishRepo: repo.value.trim(), ...(ghToken.value.trim() ? { githubToken: ghToken.value.trim() } : {}) })) { $('dialog').close(); toast('Saved'); }
+      if (await post('/api/settings', { mission: mission.value, business: business.value, monthlyGoal: goal.value, autoShiftEveryHours: Number(every.value), workdayHours: Number(hours.value), shiftGapMinutes: Number(gap.value), maxRunsPerDay: Number(runs.value), autoPost: autoPost.checked, autoPublish: autoPublish.checked, backupPost: backupPost.checked, dailyShiftAt: at.value, publishRepo: repo.value.trim(), ...(ghToken.value.trim() ? { githubToken: ghToken.value.trim() } : {}) })) { $('dialog').close(); toast('Saved'); }
     } }, 'Save'));
 }
 
