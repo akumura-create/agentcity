@@ -260,3 +260,20 @@ test('a draft that needs the owner comes with numbered steps', async () => {
   assert.equal(i.status, 'waiting');
   assert.deepEqual(i.steps.map(s => s.text), ['Open https://www.etsy.com/sell', 'Click Get started']);
 });
+
+test("hitting the Claude plan's limit pauses the shift instead of failing every task", async () => {
+  let n = 0;
+  const { engine, store } = setup(async ({ prompt }) => {
+    if (prompt.includes('"assignments"')) return JSON.stringify({ headline: 'h', assignments: ['scout', 'maple', 'echo', 'quill'].map(agent => ({ agent, task: 't' })) });
+    n++;
+    throw new Error("You've hit your 5-hour limit · resets 3:30pm");
+  }, false, true);
+  store.config.maxRunsPerDay = 60;
+  engine.startDay();
+  engine.workdayTry();
+  await engine.runShift();
+  assert.equal(n, 2, 'only the two tasks already started ran into it');
+  assert.ok(Object.values(engine.snapshot().status).every(s => s.state !== 'error'));
+  const next = engine.snapshot().nextShiftAt;
+  assert.ok(next - Date.now() > 25 * 60e3);
+});

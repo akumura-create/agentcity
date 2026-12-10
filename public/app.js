@@ -235,6 +235,8 @@ function itemCard(i) {
     i.steps?.length && i.status !== 'failed' ? stepList(i.steps) : el('p', { className: 'small does' }, approveDoes(i)),
     links.length && !i.steps?.length ? el('div', { className: 'row small', style: 'margin-top:6px' }, ...links) : null,
     note && el('div', { style: 'margin-top:8px' }, note),
+    i.queued && i.status === 'waiting' ? el('div', { className: 'actions' }, el('span', { className: 'muted small grow' }, i.retryAt ? `Goes out by itself after ${new Date(i.retryAt).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}. Nothing for you to do.` : 'In line, goes out by itself. Nothing for you to do.'),
+      el('button', { className: 'danger', onclick: act('reject') }, 'Skip')) :
     i.status === 'running' ? el('p', { className: 'muted small' }, 'Working on it…') : el('div', { className: 'actions' },
       el('button', { className: 'primary', onclick: act('approve') }, i.status === 'failed' ? 'Try again' : act0 ? APPROVE[act0.type] ?? 'Go' : 'Approve'),
       i.status === 'waiting' && el('button', { onclick: act('hold') }, 'Later'),

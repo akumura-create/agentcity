@@ -11,14 +11,14 @@ import { createApp } from '../server.js';
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'workshop-'));
 const HTML = '<!doctype html><html><head><title>Tip jar</title></head><body>hi</body></html>';
 
-function setup({ fetchFn, scheduled = [], auto = false } = {}) {
+function setup({ fetchFn, scheduled = [], auto = false, schedule } = {}) {
   const root = tmp(), store = createStore(path.join(root, 'data'));
   Object.assign(store.config, { autoPost: auto, autoPublish: auto });
   let workshop;
   const engine = createEngine({ store, demo: false, outbox: path.join(root, 'outbox'), run: async () => '', onAction: item => workshop.run(item) });
   const posts = {
     snapshot: () => ({ posts: scheduled, accounts: [{ name: 'me', platform: 'YOUTUBE' }] }),
-    schedule: p => { scheduled.push({ ...p, at: new Date(p.at).toISOString(), state: 'scheduled' }); return { job: Promise.resolve() }; },
+    schedule: schedule ?? (p => { scheduled.push({ ...p, at: new Date(p.at).toISOString(), state: 'scheduled' }); return { job: Promise.resolve() }; }),
   };
   workshop = createWorkshop({ engine, store, root, posts, pdf: async (html, file) => fs.writeFileSync(file, '%PDF'), fetchFn,
     shoot: async shots => shots.map(x => { if (x.file) fs.writeFileSync(x.file, 'PNG'); else x.buffer = Buffer.from('PNG'); return x; }) });
@@ -183,4 +183,31 @@ test('a new site gets an icon built in', async () => {
   const { workshop, root } = setup();
   await workshop.build(item());
   assert.match(fs.readFileSync(path.join(root, 'sites', 'tip-jar-abcd', 'index.html'), 'utf8'), /<link rel="icon" href="data:image\/png;base64,/);
+});
+
+test('when YouTube\'s daily upload limit is used, the post waits and goes again by itself', async () => {
+  const scheduled = [];
+  let full = true;
+  const schedule = p => {
+    scheduled.push({ ...p, at: new Date(p.at).toISOString(), state: full ? 'problem' : 'scheduled',
+      note: full ? "May or may not be scheduled, so check vidIQ first. Nothing was published: today's 3 YouTube uploads through vidIQ are used. The count resets at midnight Pacific Time (2030-01-01T08:00:00.000Z)." : '' });
+    return { job: Promise.resolve() };
+  };
+  const { engine, workshop, store } = setup({ auto: true, scheduled, schedule });
+  workshop.video({ name: 'a.mp4', title: 'A', caption: 'c' });
+  workshop.video({ name: 'b.mp4', title: 'B', caption: 'c' });
+  await new Promise(r => setTimeout(r, 20));
+  let cards = store.state.items.filter(i => i.action?.type === 'schedule_post');
+  assert.equal(scheduled.length, 1, 'one at a time');
+  assert.equal(cards[0].status, 'waiting');
+  assert.equal(cards[0].retryAt, Date.parse('2030-01-01T08:05:00.000Z'));
+  assert.ok(cards.every(c => c.status !== 'failed'));
+  workshop.postNext(); await new Promise(r => setTimeout(r, 20));
+  assert.equal(scheduled.length, 2, 'b goes while a waits');
+  full = false;
+  workshop.postNext(Date.parse('2030-01-01T09:00:00Z')); await new Promise(r => setTimeout(r, 20));
+  workshop.postNext(Date.parse('2030-01-01T09:00:00Z')); await new Promise(r => setTimeout(r, 20));
+  cards = store.state.items.filter(i => i.action?.type === 'schedule_post');
+  assert.deepEqual(cards.map(c => c.status), ['approved', 'approved']);
+  assert.ok(engine.snapshot());
 });
