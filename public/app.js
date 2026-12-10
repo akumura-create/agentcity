@@ -187,6 +187,17 @@ function crew(v) {
     ...queued.map(a => el('span', { className: 'mate' }, avatar(a, true), `${a.name} is up next`)));
 }
 
+// Plain words on what the green button really does, and what is left for the owner.
+function approveDoes(i) {
+  const t = i.action?.type, a = agent(i.agentId);
+  if (i.status === 'failed') return 'Try again repeats the step that failed.';
+  if (t === 'publish_site') return S.publishReady ? 'Publish puts it live on the web (GitHub Pages) right away. Nothing else for you to do.' : 'Publishing is not set up yet: paste your GitHub token in Settings first. After that this goes out by itself.';
+  if (t === 'schedule_post') return `Schedule books the post in vidIQ for ${new Date(i.action.at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}. Nothing else for you to do.`;
+  if (t === 'list_product') return 'The app cannot do this one. Open Gumroad, add a product, upload the PDF, set the price, publish. Then tap Done, which only checks it off.';
+  const then = a.id === 'quill' ? 'turns it into a finished video' : i.body?.startsWith('<!doctype') ? 'puts it live on this computer' : 'saves it and the team builds on it next shift';
+  return `Approve ${then}. It does not buy, send or post anything.${i.risk ? ' If it involves money, an account or contacting people, that real-world step is yours.' : ''}`;
+}
+
 const APPROVE = { publish_site: 'Publish', schedule_post: 'Schedule', list_product: "Done, it's listed" };
 
 function itemCard(i) {
@@ -210,6 +221,7 @@ function itemCard(i) {
     act0?.type === 'schedule_post' && el('pre', { className: 'small' }, `${act0.title}\n\n${act0.caption}`),
     i.status === 'failed' && i.result && el('p', { className: 'risk' }, '✕', i.result),
     i.risk && i.status !== 'failed' && el('p', { className: 'risk' }, '⚠', i.risk),
+    el('p', { className: 'small does' }, approveDoes(i)),
     links.length ? el('div', { className: 'row small', style: 'margin-top:6px' }, ...links) : null,
     note && el('div', { style: 'margin-top:8px' }, note),
     i.status === 'running' ? el('p', { className: 'muted small' }, 'Working on it…') : el('div', { className: 'actions' },
