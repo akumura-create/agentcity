@@ -15,7 +15,7 @@ import { icon } from '/icons.js';
 // kanji sign and neon colour for each tower
 const PLACES = {
   atlas: ['本社', '#ffd36b'], nova: ['新事業', '#bf5af2'], forge: ['工房', '#ff7a45'], scout: ['探偵社', '#4fe3ff'], quill: ['映像', '#b58cff'],
-  maple: ['商店', '#ffb35c'], echo: ['放送局', '#ff4fa3'], ledger: ['会計', '#7dffb0'],
+  maple: ['商店', '#ffb35c'], echo: ['放送局', '#ff4fa3'], ledger: ['会計', '#7dffb0'], hana: ['画室', '#8fb8ff'],
 };
 
 // Film look: gentle vignette, grain and a hint of lens fringing. Applied after tone mapping.
@@ -235,8 +235,8 @@ export function createCity(canvas, labelLayer, agents, onPick) {
 
   // ---- energy conduits from the reactor to every building ----
   const conduits = [];
-  for (let k = 0; k < Math.min(agents.length, 8); k++) {
-    const a = k / Math.min(agents.length, 8) * Math.PI * 2 + Math.PI / 2;
+  for (let k = 0; k < Math.min(agents.length, 10); k++) {
+    const a = k / Math.min(agents.length, 10) * Math.PI * 2 + Math.PI / 2;
     const from = v3(Math.cos(a) * 3.1, 0.3, Math.sin(a) * 3.1), to = v3(Math.cos(a) * 15.8, 0.3, Math.sin(a) * 15.8);
     const tube = new THREE.Mesh(new THREE.TubeGeometry(new THREE.LineCurve3(from, to), 8, 0.12, 8), new THREE.MeshStandardMaterial({ color: 0x1a221e, metalness: 0.8, roughness: 0.35, emissive: 0x2dff8a, emissiveIntensity: 0.6 }));
     scene.add(tube);
@@ -477,6 +477,11 @@ export function createCity(canvas, labelLayer, agents, onPick) {
     const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.1, 10), mat(look.skin ?? skin[0], 0.6)); neck.position.y = 1.64; g.add(neck);
     const head = new THREE.Mesh(GEO.head, mat(look.skin ?? skin[0], 0.55)); head.position.y = 1.8; head.scale.set(0.92, 1.08, 1); head.castShadow = true; g.add(head);
     const hair = new THREE.Mesh(GEO.hair, mat(look.hair ?? 0x14110f, 0.7)); hair.position.y = 1.815; hair.rotation.x = -0.25; hair.scale.set(0.95, 1.1, 1.05); g.add(hair);
+    if (look.longHair) { // straight hair falling past the shoulders
+      const hm = mat(look.hair, 0.55, 0.1);
+      box(0.3, 0.62, 0.09, hm, 0, 1.55, -0.12, g, false);
+      for (const x of [-0.135, 0.135]) box(0.05, 0.42, 0.1, hm, x, 1.66, -0.02, g, false);
+    }
     if (look.visor) { const visor = box(0.2, 0.035, 0.04, neon(accent, 2.2), 0, 1.81, 0.115, g, false); visor.castShadow = false; }
     if (look.hood) { const hood = new THREE.Mesh(new THREE.SphereGeometry(0.17, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), coat); hood.position.y = 1.79; hood.rotation.x = -0.35; g.add(hood); }
     if (look.umbrella) {
@@ -596,7 +601,7 @@ export function createCity(canvas, labelLayer, agents, onPick) {
   // ---- agent buildings: an industrial block with a warm room at street level and a steel tower above ----
   const places = new Map();
   const pickable = [];
-  const n = Math.min(agents.length, 8);
+  const n = Math.min(agents.length, 10);
   const TOWER_R = 19.5;
   const steel = mat(0x2c3133, 0.45, 0.85), rust = mat(0x5a3a26, 0.85, 0.4), dark = mat(0x15191a, 0.6, 0.6);
   agents.slice(0, n).forEach((a, i) => {
@@ -647,7 +652,7 @@ export function createCity(canvas, labelLayer, agents, onPick) {
     pickable.push(g);
 
     // the agent lives in the room and walks out to the helix for standups
-    const look = { skin: skin[i % 4], coat: [0x2a2f2c, 0x33302c, 0x262d33][i % 3], hair: [0x14110f, 0x3a2418, 0xc9c3b8, 0x2b2f3c][i % 4], visor: i % 3 === 1, hood: i % 4 === 2 };
+    const look = a.id === 'hana' ? { skin: skin[0], coat: 0x1c2233, pants: 0x14161f, hair: 0x0b0b10, longHair: true } : { skin: skin[i % 4], coat: [0x2a2f2c, 0x33302c, 0x262d33][i % 3], hair: [0x14110f, 0x3a2418, 0xc9c3b8, 0x2b2f3c][i % 4], visor: i % 3 === 1, hood: i % 4 === 2 };
     const pp = person(a.color, look);
     pp.group.traverse(o => { o.userData.agentId = a.id; });
     g.updateMatrixWorld(true);

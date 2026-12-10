@@ -9,9 +9,10 @@ const PATHS = {
   megaphone: 'M3 10v4h3.5L14 18.5v-13L6.5 10zM17.5 9a4 4 0 0 1 0 6M20 6.5a7.5 7.5 0 0 1 0 11',
   chart: 'M3 21h18M6 17v-5M11 17V7M16 17v-8M20 17V4',
   bolt: 'M13 2 4 14h7l-1 8 9-12h-7z',
+  brush: 'M18.5 3.5a2.1 2.1 0 0 1 3 3L12 16l-3-3zM9 13c-2.5 0-4 1.6-4 3.8 0 1.4-.8 2.4-2.5 2.7 1.3 1.3 3 2 4.8 2 2.9 0 4.7-2 4.7-4.5'
 };
-const BY_ID = { atlas: 'crown', nova: 'spark', forge: 'hammer', scout: 'search', quill: 'film', maple: 'tag', echo: 'megaphone', ledger: 'chart' };
-const BY_ROLE = [[/manag|lead|boss/i, 'crown'], [/venture|idea|strateg/i, 'spark'], [/build|dev|engineer/i, 'hammer'], [/research|scout/i, 'search'], [/video|script/i, 'film'], [/listing|product|shop|store/i, 'tag'], [/social|post|market/i, 'megaphone'], [/analy|financ|ledger/i, 'chart']];
+const BY_ID = { atlas: 'crown', nova: 'spark', forge: 'hammer', scout: 'search', quill: 'film', maple: 'tag', echo: 'megaphone', ledger: 'chart', hana: 'brush' };
+const BY_ROLE = [[/manag|lead|boss/i, 'crown'], [/venture|idea|strateg/i, 'spark'], [/build|dev|engineer/i, 'hammer'], [/research|scout/i, 'search'], [/video|script/i, 'film'], [/listing|product|shop|store/i, 'tag'], [/social|post|market/i, 'megaphone'], [/analy|financ|ledger/i, 'chart'], [/art|design/i, 'brush']];
 
 export function iconName(a) {
   return BY_ID[a.id] ?? BY_ROLE.find(([re]) => re.test(a.role ?? ''))?.[1] ?? 'bolt';
