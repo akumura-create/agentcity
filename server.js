@@ -110,6 +110,7 @@ export function createApp({ dataDir, outbox, demo, run, vidiq, windsor, renderVi
           const { githubToken, ...rest } = b;
           engine.updateSettings(rest);
           if (githubToken) workshop.saveToken(githubToken); else workshop.publishWaiting();
+          if (typeof rest.googleVerification === 'string') workshop.refreshHub().catch(e => console.error('Home page:', e.message));
           return send(res, 200, { ok: true });
         }
         if (url.pathname === '/api/runs/reset') { engine.resetRuns(); setTimeout(work, 10); return send(res, 200, { ok: true }); }

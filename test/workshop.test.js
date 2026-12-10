@@ -274,3 +274,33 @@ test('every video caption links to what its venture sells, tagged per video', ()
   workshop.video({ name: 'clip-2.mp4', title: 'T', caption: 'See https://x.y', ventureId: 'v1' });
   assert.equal(store.state.items.find(i => i.key === 'post:clip-2.mp4').action.caption, 'See https://x.y');
 });
+
+test('Pinterest: each live page gets pins a few a day, on a board per venture, linking back with a tag', async () => {
+  const root = tmp(), store = createStore(path.join(root, 'data'));
+  Object.assign(store.config, { publishRepo: 'me/sites', pinsPerDay: 2, windsorServer: 'Windsor_ai_for_Social_Media', windsorAccounts: { PINTEREST: { id: 'p1', server: 'Windsor_ai' } } });
+  fs.writeFileSync(path.join(store.dir, 'github-token.txt'), 'github_pat_x');
+  store.state.ventures = [{ id: 'v1', name: 'Planners', status: 'testing', thesis: 'People who want a fresh start' }];
+  store.state.built = [{ key: 'site:a', kind: 'site', title: 'Habit tracker', slug: 'a', ventureId: 'v1', published: 'https://me.github.io/sites/a/', at: Date.now() },
+    { key: 'site:b', kind: 'site', title: 'Goal sheet', slug: 'b', ventureId: 'v1', published: 'https://me.github.io/sites/b/', at: Date.now() }];
+  const engine = createEngine({ store, demo: false, outbox: path.join(root, 'out'), run: async () => '' });
+  const ok = body => ({ ok: true, status: 200, json: async () => body });
+  const fetchFn = async (url, o = {}) => o.method === 'HEAD' ? { ok: true } : url.endsWith('/repos/me/sites') ? ok({ default_branch: 'main' })
+    : url.includes('/contents/') && (o.method ?? 'GET') === 'GET' ? { ok: false, status: 404, json: async () => ({}) } : url.endsWith('/pages') ? ok({ html_url: 'https://me.github.io/sites/' }) : ok({});
+  const boards = [], pins = [];
+  const windsor = { createBoard: async (server, acc, b) => { boards.push({ server, acc, ...b }); return '555'; }, createPin: async (server, acc, p) => { pins.push({ server, ...p }); return { url: null }; } };
+  const posts = { snapshot: () => ({ posts: [], accounts: [] }) };
+  const workshop = createWorkshop({ engine, store, root, posts, fetchFn, windsor, wait: async () => {},
+    shoot: async shots => shots.map(x => { if (x.file) fs.writeFileSync(x.file, 'PNG'); else x.buffer = Buffer.from('PNG'); return x; }) });
+  workshop.queuePins();
+  assert.equal(store.state.pins.length, 4, 'two angles for each page');
+  for (let n = 0; n < 4; n++) await workshop.pinNext();
+  assert.equal(pins.length, 2, 'daily cap');
+  assert.equal(boards.length, 1);
+  assert.equal(boards[0].name, 'Planners');
+  assert.equal(pins[0].server, 'Windsor_ai');
+  assert.equal(pins[0].boardId, '555');
+  assert.match(pins[0].imageUrl, /^https:\/\/me\.github\.io\/sites\/media\/pins\/.+\.png$/);
+  assert.match(pins[0].link, /utm_source=pinterest/);
+  workshop.queuePins();
+  assert.equal(store.state.pins.length, 4, 'nothing is pinned twice');
+});

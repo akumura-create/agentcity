@@ -324,7 +324,7 @@ function shippedTab() {
       widget('Live now', live.length, `of ${list.length} made`, 'var(--green)'),
       widget('Views', views.toLocaleString(), 'YouTube', 'var(--blue)'),
       widget('Sales', sold, earned ? money(earned) : '', sold ? 'var(--green)' : 'var(--text)'),
-      widget('Not out yet', waiting.length, '', waiting.length ? 'var(--orange)' : 'var(--text)')),
+      widget('Not out yet', waiting.length, S.config.pins ? `${S.config.pins} Pinterest pins` : '', waiting.length ? 'var(--orange)' : 'var(--text)')),
     el('div', { className: 'row', style: 'margin:4px' }, el('span', { className: 'muted small grow' }, checked ? `Numbers checked ${ago(checked)}. They refresh every 6 hours.` : 'Numbers have not been checked yet.'),
       el('button', { onclick: async () => { toast('Checking views and post status…'); if (await post('/api/outcomes/refresh')) toast('Numbers updated'); } }, 'Check now')),
     el('h3', {}, 'What is working'),
@@ -476,6 +476,8 @@ function showSettings() {
   const check = (label, on) => { const x = el('input', { type: 'checkbox', checked: !!on }); return [x, el('label', { className: 'row small' }, x, label)]; };
   const [autoPost, postRow] = check('Post finished videos by itself (one a day, 6 PM)', c.autoPost);
   const [autoPublish, pubRow] = check('Publish finished sites to the web by itself', c.autoPublish);
+  const [autoPin, pinRow] = check(`Pin every product and page to Pinterest (up to ${c.pinsPerDay ?? 5} a day, needs Pinterest connected in Windsor.ai)`, c.autoPin);
+  const gsc = el('input', { placeholder: 'Paste the HTML tag or code from Google Search Console', value: c.googleVerification ?? '', maxLength: 300 });
   const [backupPost, backupRow] = check('If vidIQ cannot post, post through Windsor.ai instead (Instagram, YouTube)', c.backupPost);
   const backupNote = el('p', { className: 'muted small' }, c.windsorServer ? (c.backupPost ? `Backup poster is ready (Windsor.ai: ${Object.keys(c.windsorAccounts ?? {}).map(p => p === 'INSTAGRAM' ? 'Instagram' : 'YouTube').join(', ') || 'no accounts'}).` : 'Windsor.ai found. Tick the box above to use it.') : 'Backup poster not set up. Connect Windsor.ai in Claude, then tap Test backup.');
   const testBackup = el('button', { onclick: async () => { backupNote.textContent = 'Looking for Windsor.ai… (about a minute)'; const r = await post('/api/backup/test'); backupNote.textContent = r ? r.note : 'Windsor.ai was not found. See the steps in README.'; if (r) backupPost.checked = !!(r.instagram || r.youtube); } }, 'Test backup');
@@ -485,16 +487,17 @@ function showSettings() {
     field('A workday lasts', hours),
     field('During a workday, start a shift', gap),
     field('Agent runs per day (each shift uses about 5, each video 1)', runs),
-    postRow, pubRow, backupRow, el('div', { className: 'row' }, el('span', { className: 'grow' }, backupNote), testBackup),
+    postRow, pubRow, pinRow, backupRow, el('div', { className: 'row' }, el('span', { className: 'grow' }, backupNote), testBackup),
     field('Between workdays, autopilot shifts (while the app is open)', every),
     field('Also run a shift every day at (empty = off)', at),
     field('Publish sites to this GitHub repo (owner/name)', repo),
     field('GitHub token for publishing', ghToken),
+    field('Google Search Console verification (optional)', gsc),
     el('p', { className: 'muted small' }, S.publishReady ? (c.autoPublish ? 'Publishing is set up. New sites go live by themselves.' : 'Publishing is set up. Each new site asks you once before it goes public.') : 'Paste a GitHub token above (see README). It is saved only on this computer. Until then, Publish cards are red.'),
     el('div', { className: 'row' }, el('p', { className: 'muted small grow' }, `Agent runs today: ${S.runsToday} of ${c.maxRunsPerDay}. Each run uses your Claude plan. The count resets at midnight. A workday that runs out waits for midnight, then carries on.`),
       el('button', { onclick: async () => { if (await post('/api/runs/reset')) { toast('Runs reset. The team carries on.'); $('dialog').close(); } } }, "Reset today's runs")),
     el('button', { className: 'primary big', onclick: async () => {
-      if (await post('/api/settings', { mission: mission.value, business: business.value, monthlyGoal: goal.value, autoShiftEveryHours: Number(every.value), workdayHours: Number(hours.value), shiftGapMinutes: Number(gap.value), maxRunsPerDay: Number(runs.value), autoPost: autoPost.checked, autoPublish: autoPublish.checked, backupPost: backupPost.checked, dailyShiftAt: at.value, publishRepo: repo.value.trim(), ...(ghToken.value.trim() ? { githubToken: ghToken.value.trim() } : {}) })) { $('dialog').close(); toast('Saved'); }
+      if (await post('/api/settings', { mission: mission.value, business: business.value, monthlyGoal: goal.value, autoShiftEveryHours: Number(every.value), workdayHours: Number(hours.value), shiftGapMinutes: Number(gap.value), maxRunsPerDay: Number(runs.value), autoPost: autoPost.checked, autoPublish: autoPublish.checked, backupPost: backupPost.checked, autoPin: autoPin.checked, googleVerification: gsc.value, dailyShiftAt: at.value, publishRepo: repo.value.trim(), ...(ghToken.value.trim() ? { githubToken: ghToken.value.trim() } : {}) })) { $('dialog').close(); toast('Saved'); }
     } }, 'Save'));
 }
 

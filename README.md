@@ -81,3 +81,11 @@ When vidIQ cannot post (YouTube's 3 uploads a day are used, out of credits, or n
 - **Auto-accept new ideas** (top of Needs you) starts ideas straight away, for when you are away.
 - Each accepted venture runs a 7-day sprint: a paid product, a live landing page and 2 videos. When all three are out it is marked launched (active). If it is not launched by day 7 it is dropped. The team works on at most 2 unlaunched ventures at a time and finishes them before starting new ones.
 - Video posts never sit in Needs you while automatic posting is on. They show in Shipped with when they go out.
+
+## Getting found
+
+- **Store home page and sitemap**: every publish also updates the repo's home page (links to every page and product), `sitemap.xml` and `robots.txt`.
+- **Google**: add `https://<you>.github.io/sites/` in Google Search Console as a URL-prefix property, pick "HTML tag", paste the tag into Settings → Google Search Console verification, Save, then press Verify in Search Console and submit `sitemap.xml`.
+- **Pinterest**: connect Pinterest in Windsor.ai, then Settings → Test backup. Every product and live page gets two pins (what it is, and the problem it solves), a few a day, on a board per venture, linking back with `utm_source=pinterest`.
+- Every video caption links to what its venture sells (`utm_source=shorts`).
+- Etsy is not automated: Etsy no longer gives new apps API access.

@@ -40,8 +40,8 @@ test('the test finds the connector and its Instagram and YouTube accounts', asyn
     : []) });
   const r = await w.test();
   assert.equal(r.server, 'Windsor_ai_for_Social_Media');
-  assert.deepEqual(r.accounts, { INSTAGRAM: { id: '178', name: 'freshstart.business' } });
-  assert.match(r.note, /Connect YouTube/);
+  assert.deepEqual(r.accounts, { INSTAGRAM: { id: '178', name: 'freshstart.business', server: 'Windsor_ai_for_Social_Media' } });
+  assert.match(r.note, /Connect YouTube and Pinterest/);
 });
 
 test('a reel is sent exactly as asked, and the link comes from the tool result', async () => {
