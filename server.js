@@ -112,6 +112,7 @@ export function createApp({ dataDir, outbox, demo, run, vidiq, windsor, renderVi
           if (githubToken) workshop.saveToken(githubToken); else workshop.publishWaiting();
           return send(res, 200, { ok: true });
         }
+        if (url.pathname === '/api/runs/reset') { engine.resetRuns(); setTimeout(work, 10); return send(res, 200, { ok: true }); }
         if (url.pathname === '/api/backup/test') return send(res, 200, await workshop.testBackup());
         if (url.pathname === '/api/outcomes/refresh') { await checkOutcomes(); return send(res, 200, { ok: true }); }
         if (url.pathname === '/api/evolve') {

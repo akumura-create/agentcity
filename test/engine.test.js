@@ -277,3 +277,11 @@ test("hitting the Claude plan's limit pauses the shift instead of failing every 
   const next = engine.snapshot().nextShiftAt;
   assert.ok(next - Date.now() > 25 * 60e3);
 });
+
+test('the owner can reset today\'s run count', () => {
+  const { store, engine } = setup();
+  store.state.runs = { '2026-12-10': 60 };
+  engine.resetRuns();
+  assert.deepEqual(store.state.runs, {});
+  assert.equal(engine.snapshot().runsToday, 0);
+});
