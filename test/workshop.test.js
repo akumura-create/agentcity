@@ -67,7 +67,9 @@ test('publishing pushes the page to GitHub Pages only after the tap', async () =
   assert.match(card.summary, /me\.github\.io\/sites\/tip-jar-abcd/);
   engine.decide(card.id, 'approve');
   await new Promise(r => setTimeout(r, 20));
-  assert.deepEqual(calls.map(c => c[0]), ['GET', 'GET', 'PUT', 'GET', 'POST']);
+  assert.deepEqual(calls.slice(0, 5).map(c => c[0]), ['GET', 'GET', 'PUT', 'GET', 'POST']);
+  // then the store home page, sitemap and robots file, so search engines find every page
+  assert.deepEqual(calls.slice(5).filter(c => c[0] === 'PUT').map(c => c[1].split('/contents/')[1]), ['index.html', 'sitemap.xml', 'robots.txt']);
   const s = engine.snapshot();
   assert.equal(s.items.find(i => i.id === card.id).status, 'approved');
   assert.equal(s.built[0].published, 'https://me.github.io/sites/tip-jar-abcd/');
@@ -139,7 +141,7 @@ test('fully automatic: sites publish and videos get scheduled with no tap', asyn
   assert.equal(s.items.filter(i => i.status === 'waiting').length, 0);
   assert.ok(s.items.every(i => i.auto && i.status === 'approved'), JSON.stringify(s.items.map(i => [i.status, i.result])));
   assert.equal(scheduled.length, 1);
-  assert.equal(calls.length, 5);
+  assert.equal(calls.length, 11); // the page (5 calls) and the store home page, sitemap and robots file (6)
 });
 
 test('a token pasted in Settings is saved locally and releases waiting sites', async () => {
@@ -160,7 +162,7 @@ test('a token pasted in Settings is saved locally and releases waiting sites', a
   assert.equal(fs.readFileSync(path.join(store.dir, 'github-token.txt'), 'utf8'), 'github_pat_' + 'a'.repeat(40));
   await new Promise(r => setTimeout(r, 20));
   assert.equal(engine.snapshot().items.find(i => i.action?.type === 'publish_site').status, 'approved');
-  assert.equal(calls.length, 5);
+  assert.equal(calls.length, 11); // the page (5 calls) and the store home page, sitemap and robots file (6)
   assert.ok(!JSON.stringify(engine.snapshot()).includes('github_pat_'));
 });
 
@@ -261,4 +263,14 @@ test('a post that may already have gone out is never retried or sent through the
   const card = store.state.items.find(i => i.action?.type === 'schedule_post');
   assert.equal(card.status, 'failed');
   assert.equal(reels.length, 0);
+});
+
+test('every video caption links to what its venture sells, tagged per video', () => {
+  const { store, workshop } = setup();
+  store.state.built.push({ key: 'site:p', kind: 'site', title: 'Planner', ventureId: 'v1', published: 'https://me.github.io/sites/planner/', at: Date.now() });
+  workshop.video({ name: 'clip-1.mp4', title: 'T', caption: 'Start today #plan', ventureId: 'v1' });
+  const card = store.state.items.find(i => i.key === 'post:clip-1.mp4');
+  assert.match(card.action.caption, /More here: https:\/\/me\.github\.io\/sites\/planner\/\?utm_source=shorts&utm_campaign=clip-1$/);
+  workshop.video({ name: 'clip-2.mp4', title: 'T', caption: 'See https://x.y', ventureId: 'v1' });
+  assert.equal(store.state.items.find(i => i.key === 'post:clip-2.mp4').action.caption, 'See https://x.y');
 });
