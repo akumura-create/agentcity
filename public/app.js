@@ -129,7 +129,8 @@ function overview() {
       widget('Done today', S.stats.today, 'drafts', 'var(--blue)'),
       widget('Needs you', pending().length, pending().some(youDo) ? `${pending().filter(youDo).length} for your hands` : '', pending().some(youDo) ? 'var(--red)' : pending().length ? 'var(--orange)' : 'var(--text)'),
       widget('Live ventures', S.stats.live, `of ${S.ventures.filter(v => v.status !== 'dropped').length}`, 'var(--purple)'),
-      widget('Filed by autopilot', S.stats.auto, 'total', 'var(--green)')),
+      el('div', { className: 'widget', onclick: () => { tab = 'shipped'; render(); }, title: 'See everything that went out' },
+        el('span', { className: 'k' }, 'Live now'), el('span', { className: 'v', style: 'color:var(--green)' }, (S.shipped ?? []).filter(x => x.live).length, el('small', {}, ' tap to see')))),
     workdayCard(),
     el('h3', {}, 'Right now'),
     el('div', { className: 'list' }, ...S.config.agents.map(nowCell)),
@@ -277,7 +278,55 @@ function activity() {
   ];
 }
 
-const TABS = { overview, ventures, approvals, activity };
+// Everything that went out into the world, with the numbers it earned.
+const VERDICT = { 'double down': 'var(--green)', 'keep testing': 'var(--blue)', 'ship something': 'var(--orange)', 'ship or drop': 'var(--orange)', drop: 'var(--red)' };
+function shippedTab() {
+  const list = S.shipped ?? [];
+  const live = list.filter(s => s.live);
+  const views = list.reduce((n, s) => n + (s.views || 0), 0);
+  const sold = list.reduce((n, s) => n + (s.sales || 0), 0);
+  const earned = list.reduce((n, s) => n + (s.revenue || 0), 0);
+  const waiting = list.filter(s => !s.live);
+  const checked = S.outcomes?.checkedAt;
+  const row = s => el('div', { className: 'row' },
+    s.image ? el('img', { src: s.image, className: 'thumb', alt: '', onerror: e => e.target.replaceWith(el('span', { className: `kind ${s.kind}` }, '▤')) })
+      : el('span', { className: `kind ${s.kind}` }, s.kind === 'site' ? '◎' : s.kind === 'product' ? '▤' : '▶'),
+    el('div', { className: 'grow', style: 'min-width:0' }, el('div', { className: 'cell' }, el('span', { className: 't' }, s.title)),
+      el('div', { className: 'small', style: `color:${s.live ? 'var(--green)' : 'var(--orange)'}` }, s.status),
+      el('div', { className: 'small muted' }, [venture(s.ventureId)?.name, s.views != null ? `${s.views.toLocaleString()} views` : s.kind === 'video' && s.live ? 'views not checked yet' : '',
+        s.kind === 'product' ? `${s.sales} sales${s.revenue ? ` · ${money(s.revenue)}` : ''}` : '', s.at > Date.now() ? `scheduled for ${new Date(s.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : ago(s.at)].filter(Boolean).join(' · '))),
+    s.url && el('a', { href: s.url, target: '_blank', rel: 'noopener noreferrer', className: 'small' }, 'Live'),
+    s.local && el('a', { href: s.local, target: '_blank', rel: 'noopener', className: 'small' }, 'Open'));
+  const evo = S.evolution ?? [];
+  return [
+    el('div', { className: 'widgets' },
+      widget('Live now', live.length, `of ${list.length} made`, 'var(--green)'),
+      widget('Views', views.toLocaleString(), 'YouTube', 'var(--blue)'),
+      widget('Sales', sold, earned ? money(earned) : '', sold ? 'var(--green)' : 'var(--text)'),
+      widget('Not out yet', waiting.length, '', waiting.length ? 'var(--orange)' : 'var(--text)')),
+    el('div', { className: 'row', style: 'margin:4px' }, el('span', { className: 'muted small grow' }, checked ? `Numbers checked ${ago(checked)}. They refresh every 6 hours.` : 'Numbers have not been checked yet.'),
+      el('button', { onclick: async () => { toast('Checking views and post status…'); if (await post('/api/outcomes/refresh')) toast('Numbers updated'); } }, 'Check now')),
+    el('h3', {}, 'What is working'),
+    (S.board ?? []).length ? el('div', { className: 'list' }, ...S.board.map(b => el('div', { className: 'row' },
+      el('div', { className: 'grow' }, el('b', {}, b.name), el('div', { className: 'small muted' }, `${b.live} live · ${b.views.toLocaleString()} views · ${b.sales} sales · ${b.why}`)),
+      el('span', { className: 'small', style: `color:${VERDICT[b.verdict] ?? 'var(--text)'};font-weight:600` }, b.verdict))))
+      : el('p', { className: 'muted small', style: 'margin:0 4px' }, 'No ventures yet.'),
+    el('h3', {}, 'Shipped'),
+    list.length ? el('div', { className: 'list' }, ...list.map(row)) : el('p', { className: 'muted small', style: 'margin:0 4px' }, 'Nothing has gone out yet.'),
+    el('h3', {}, 'How the team is changing itself'),
+    el('p', { className: 'muted small', style: 'margin:0 4px 8px' }, 'Once a day the manager reviews real views and sales, rewrites the playbook, coaches each agent and drops ventures the numbers say are dead. The safety rules and what needs you cannot be changed by it.'),
+    el('div', { className: 'row', style: 'margin:0 4px 8px' }, el('span', { className: 'grow' }),
+      el('button', { onclick: async () => { if (await post('/api/evolve')) toast('Review started. It uses one agent run.'); } }, 'Review results now')),
+    evo.length ? el('div', { className: 'list' }, ...evo.map(e => el('div', {},
+      el('div', { className: 'small muted' }, `${ago(e.at)}${e.dropped?.length ? ` · dropped ${e.dropped.join(', ')}` : ''}${e.rolledBack ? ' · rolled back' : ''}`),
+      el('div', { className: 'small' }, e.summary || 'Review done.'),
+      ...Object.entries(e.notes ?? {}).slice(0, 8).map(([aid, n]) => el('div', { className: 'small muted' }, `${agent(aid).name}: ${n}`)),
+      !e.rolledBack && el('button', { className: 'small', style: 'margin-top:6px', onclick: () => post('/api/evolve/rollback', { id: e.id }) }, 'Undo this review'))))
+      : el('p', { className: 'muted small', style: 'margin:0 4px' }, 'The first review runs at the start of the next shift, or tap Review results now.'),
+  ];
+}
+
+const TABS = { overview, shipped: shippedTab, ventures, approvals, activity };
 
 function render() {
   $('demoTag').hidden = !S.demo;

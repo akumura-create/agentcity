@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { createStore, localDay } from './lib/store.js';
 import { createEngine } from './lib/engine.js';
 import { fetchSales } from './lib/gumroad.js';
+import { youtubeViews } from './lib/outcomes.js';
 import { createVidiq } from './lib/vidiq.js';
 import { createStudio } from './lib/video.js';
 import { createPosts } from './lib/posts.js';
@@ -53,6 +54,7 @@ export function createApp({ dataDir, outbox, demo, run, vidiq, renderVideo, pdf,
   const decide = (itemId, decision, note) => {
     return engine.decide(itemId, decision, note);
   };
+  engine.setPostsSource(() => posts.snapshot().posts);
   const postsView = () => {
     const view = posts.snapshot();
     return { ...view, studio: studio.snapshot(), meta: Object.fromEntries(view.videos.map(v => [v, studio.meta(v)]).filter(([, m]) => m)) };
@@ -109,6 +111,14 @@ export function createApp({ dataDir, outbox, demo, run, vidiq, renderVideo, pdf,
           if (githubToken) workshop.saveToken(githubToken); else workshop.publishWaiting();
           return send(res, 200, { ok: true });
         }
+        if (url.pathname === '/api/outcomes/refresh') { await checkOutcomes(); return send(res, 200, { ok: true }); }
+        if (url.pathname === '/api/evolve') {
+          if (engine.snapshot().shift || evolving) return send(res, 409, { error: 'The team is busy. Try again after this shift.' });
+          evolving = true;
+          engine.evolve().catch(e => console.error('Review:', e.message)).finally(() => { evolving = false; });
+          return send(res, 202, { ok: true });
+        }
+        if (url.pathname === '/api/evolve/rollback') { engine.rollbackEvolution(b.id); return send(res, 200, { ok: true }); }
         if (url.pathname === '/api/posts/schedule') { posts.schedule(b); return send(res, 202, { ok: true }); }
         if (url.pathname === '/api/posts/refresh') { await posts.refresh(); return send(res, 200, postsView()); }
         if (url.pathname === '/api/video') { studio.make(approvedItem(b.id)).catch(() => {}); return send(res, 202, { ok: true }); }
@@ -178,7 +188,25 @@ export function createApp({ dataDir, outbox, demo, run, vidiq, renderVideo, pdf,
   const sales = setInterval(syncSales, 10 * 60 * 1000);
   sales.unref();
   if (!demo) server.on('listening', syncSales);
-  server.on('close', () => { clearInterval(tick); clearInterval(sales); });
+
+  // Outcomes: public YouTube view counts, and where each post landed. Read only.
+  let evolving = false, checking = null;
+  function checkOutcomes() {
+    if (demo) return Promise.resolve();
+    return checking ??= (async () => {
+      try { await posts.refresh(); } catch (e) { console.error('Post status:', e.message); }
+      const ids = [...new Set(engine.shipped().map(s => s.youtubeId).filter(Boolean))].slice(0, 40);
+      const views = {};
+      for (const vid of ids) {
+        try { views[vid] = await youtubeViews(vid, fetchFn ?? fetch); } catch (e) { console.error('Views:', vid, e.message); }
+      }
+      engine.setViews(views);
+    })().finally(() => { checking = null; });
+  }
+  const outcomes = setInterval(() => checkOutcomes().catch(() => {}), 6 * 3600 * 1000);
+  outcomes.unref();
+  if (!demo) server.on('listening', () => setTimeout(() => checkOutcomes().catch(() => {}), 20000).unref());
+  server.on('close', () => { clearInterval(tick); clearInterval(sales); clearInterval(outcomes); });
 
   return { server, engine, store, workshop };
 }

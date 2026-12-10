@@ -51,8 +51,8 @@ p { margin: 4px 0; }
 .sheet { position: fixed; top: 16px; right: 16px; bottom: 16px; width: 400px; border-radius: 28px; display: flex; flex-direction: column; overflow: hidden; z-index: 3; }
 .sheet-head { display: flex; justify-content: space-between; align-items: flex-start; padding: 20px 20px 12px; }
 .sheet-body { flex: 1; overflow: auto; padding: 4px 16px 20px; }
-.segmented { display: grid; grid-template-columns: repeat(4, 1fr); margin: 0 16px 8px; padding: 2px; background: var(--fill-2); border-radius: 10px; }
-.segmented button { border-radius: 8px; padding: 6px 4px; font-size: 13px; font-weight: 500; background: none; display: flex; justify-content: center; align-items: center; gap: 5px; white-space: nowrap; }
+.segmented { display: grid; grid-template-columns: repeat(5, auto); margin: 0 16px 8px; padding: 2px; background: var(--fill-2); border-radius: 10px; }
+.segmented button { border-radius: 8px; padding: 6px 2px; font-size: 12.5px; font-weight: 500; background: none; display: flex; justify-content: center; align-items: center; gap: 5px; white-space: nowrap; }
 .segmented button[aria-selected="true"] { background: rgb(99 99 102 / .75); box-shadow: 0 3px 8px rgb(0 0 0 / .25); font-weight: 600; }
 .badge { background: var(--red); color: #fff; font-size: 11px; font-weight: 700; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; display: inline-grid; place-items: center; }
 

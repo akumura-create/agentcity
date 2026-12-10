@@ -60,3 +60,9 @@ The **Posts** button schedules a video from `../fresh-start/videos` to your conn
 
 ## Videos from scripts
 A filed or approved draft from the video agent becomes a video straight away (or use **Make video** in **Posts** for any approved draft). The format follows what keeps people watching on Shorts and Reels: a hook in the first second, a split screen (the story on top, a looping neon tunnel below), big captions 2 or 3 words at a time with the spoken word highlighted, quick punch-in cuts with a soft whoosh, a progress bar, and an ending that loops back to the start. Drop royalty-free music you own into `assets/music/` and it is mixed in quietly. The city fills in the title, caption and next free 6 PM. You watch it and confirm before anything is posted. Needs `npm install` here and Microsoft Edge. If npm blocks the install scripts, run `npm install-scripts approve ffmpeg-static onnxruntime-node` and install again.
+
+## Shipped and self-evolving
+
+- **Shipped** tab: every site, product and video that went out, with its link, status, YouTube views and Gumroad sales. Views are read from the public YouTube page every 6 hours (tap Check now to refresh). Sales come from your Gumroad token, if you added one.
+- **What is working**: each venture gets a verdict from real numbers: double down (sales, or 500+ views), keep testing, ship something, ship or drop (6+ pieces of work and nothing live), drop (live 14 days with under 100 views and no sales).
+- **Daily results review**: once a day, before the first shift, the manager reads the scoreboard and rewrites the playbook, gives each agent a coaching note, and drops ventures the numbers call dead. Guardrails: the safety rules and the money/accounts/legal gate live in code and cannot be changed; notes about spending, logins, accounts or skipping rules are thrown away; a venture is only dropped when its verdict says so; every review can be undone from the Shipped tab.
