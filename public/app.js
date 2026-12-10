@@ -82,18 +82,18 @@ function nowCell(a) {
 function workdayCard() {
   const w = S.workday;
   if (!w) return el('div', { className: 'card day' },
-    el('b', {}, 'The team is off'),
-    el('p', { className: 'muted small' }, `One tap and they work the next ${S.config.workdayHours} hours on their own: plan, build, publish, post, learn. You only hear about money, accounts and legal.`),
-    el('button', { className: 'primary big', onclick: async () => { if (await post('/api/day', {})) toast('Workday started'); } }, 'Start the day'));
-  const total = w.until - w.startedAt, pct = Math.min(100, (Date.now() - w.startedAt) / total * 100);
+    el('b', {}, 'The team is resting'),
+    el('p', { className: 'muted small' }, `One tap and they work ${S.config.workdayHours ? `the next ${S.config.workdayHours} hours` : 'until you press Stop'}, shift after shift: plan, build, publish, post, learn. If the day's runs run out they carry on after midnight. You only hear about money, accounts and legal.`),
+    el('button', { className: 'primary big', onclick: async () => { if (await post('/api/day', {})) toast('The team is on it'); } }, 'Start'));
+  const pct = w.until ? Math.min(100, (Date.now() - w.startedAt) / (w.until - w.startedAt) * 100) : Math.min(100, S.runsToday / S.config.maxRunsPerDay * 100);
   return el('div', { className: 'card day on' },
     el('div', { className: 'top' }, el('span', { className: 'live' }), el('b', { className: 'grow' }, S.shift ? (S.shift.phase === 'meeting' ? 'Standup in progress' : 'Team is working') : 'On the clock'),
-      el('span', { className: 'muted small' }, `until ${when(w.until)}`)),
+      el('span', { className: 'muted small' }, w.until ? `until ${when(w.until)}` : `since ${when(w.startedAt)}`)),
     S.shift?.headline ? el('p', { className: 'small' }, S.shift.headline) : null,
     el('div', { className: 'meter' }, el('i', { style: `width:${pct}%` })),
     el('div', { className: 'row small muted' }, el('span', { className: 'grow' }, `${w.shifts ?? 0} shift${w.shifts === 1 ? '' : 's'} done · ${S.stats.today} things finished today`),
       el('span', {}, S.shift ? 'shift running' : S.nextShiftAt ? `next shift ${when(S.nextShiftAt)}` : 'out of runs, back after midnight')),
-    el('button', { className: 'link small', onclick: () => post('/api/day', { stop: true }) }, 'End the day early'));
+    el('button', { className: 'big', style: 'margin-top:10px;width:100%', onclick: async () => { if (await post('/api/day', { stop: true })) toast('Stopped after the current shift'); } }, 'Stop'));
 }
 
 function avatar(a, small = false) {
@@ -258,7 +258,7 @@ function render() {
   const pilot = $('pilot');
   pilot.className = `chip${S.config.autopilot ? ' on' : ''}`;
   pilot.replaceChildren(...(S.config.autopilot ? [el('span', { className: 'live' }), 'Autopilot'] : ['Manual']));
-  $('subtitle').textContent = S.shift ? 'The team is on shift' : S.workday ? `Workday until ${when(S.workday.until)}` : `${S.stats.done} pieces of work done · ${S.ventures.filter(v => v.status !== 'dropped').length} ventures`;
+  $('subtitle').textContent = S.shift ? 'The team is on shift' : S.workday ? (S.workday.until ? `Working until ${when(S.workday.until)}` : 'Working until you press Stop') : `${S.stats.done} pieces of work done · ${S.ventures.filter(v => v.status !== 'dropped').length} ventures`;
   const n = pending().length;
   $('count').hidden = !n;
   $('count').textContent = n;
@@ -371,9 +371,9 @@ function showSettings() {
   const repo = el('input', { value: c.publishRepo ?? '', placeholder: 'your-github-name/sites', maxLength: 120 });
   const ghToken = el('input', { type: 'password', autocomplete: 'off', placeholder: S.publishReady ? 'Saved. Paste a new one to replace it.' : 'Paste the token (github_pat_...)', maxLength: 300 });
   const gap = el('select', {}, ...[[10, 'Back to back (10 min break)'], [30, 'Every 30 minutes'], [60, 'Every hour'], [90, 'Every 90 minutes'], [120, 'Every 2 hours'], [0, 'Spread over the whole workday']]
-    .map(([v, t]) => el('option', { value: v, selected: Number(c.shiftGapMinutes ?? 60) === v }, t)));
+    .map(([v, t]) => el('option', { value: v, selected: Number(c.shiftGapMinutes ?? 10) === v }, t)));
   const runs = el('input', { type: 'number', min: 5, max: 500, step: 5, value: c.maxRunsPerDay });
-  const hours = el('select', {}, ...[8, 12, 16, 20, 24].map(h => el('option', { value: h, selected: Number(c.workdayHours) === h }, `${h} hours`)));
+  const hours = el('select', {}, ...[0, 8, 12, 16, 24].map(h => el('option', { value: h, selected: Number(c.workdayHours ?? 0) === h }, h ? `${h} hours` : 'Until I press Stop')));
   const check = (label, on) => { const x = el('input', { type: 'checkbox', checked: !!on }); return [x, el('label', { className: 'row small' }, x, label)]; };
   const [autoPost, postRow] = check('Post finished videos by itself (one a day, 6 PM)', c.autoPost);
   const [autoPublish, pubRow] = check('Publish finished sites to the web by itself', c.autoPublish);

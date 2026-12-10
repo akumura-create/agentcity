@@ -232,16 +232,20 @@ test('out of runs: no wasted standups, and the workday waits for midnight', asyn
   assert.equal(engine.workdayDue(), true);
 });
 
-test('by default a workday shift starts every hour, and a failed try is retried soon', async () => {
+test('Start runs shifts back to back with no end until Stop, and a failed try is retried soon', async () => {
   const { engine, store } = setup(undefined, false, true);
   store.config.maxRunsPerDay = 60;
-  engine.startDay(16);
+  engine.startDay();
+  assert.equal(store.state.workday.until, null);
   engine.workdayTry();
   await engine.runShift();
   const t = Date.now();
-  assert.ok(Math.abs(engine.snapshot().nextShiftAt - (t + 60 * 60e3)) < 5000);
+  assert.ok(Math.abs(engine.snapshot().nextShiftAt - (t + 10 * 60e3)) < 5000);
+  assert.equal(engine.workdayDue(t + 30 * 3600e3), true); // still going the next day
   store.state.workday.lastTry = t + 60 * 60e3; // that try failed
   assert.ok(Math.abs(engine.snapshot().nextShiftAt - (t + 70 * 60e3)) < 5000);
-  engine.updateSettings({ shiftGapMinutes: 10 });
-  assert.equal(store.config.shiftGapMinutes, 10);
+  engine.updateSettings({ shiftGapMinutes: 60 });
+  assert.equal(store.config.shiftGapMinutes, 60);
+  engine.stopDay();
+  assert.equal(engine.workdayDue(), false);
 });
