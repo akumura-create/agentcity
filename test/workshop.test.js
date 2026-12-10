@@ -162,3 +162,15 @@ test('a token pasted in Settings is saved locally and releases waiting sites', a
   assert.equal(calls.length, 5);
   assert.ok(!JSON.stringify(engine.snapshot()).includes('github_pat_'));
 });
+
+test('a product card carries numbered steps with the text to paste', async () => {
+  const { engine, workshop, root } = setup();
+  const body = '<!doctype html><html><head><title>Habit Grid</title><meta name="description" content="A 31-day habit grid."><meta name="price" content="7"></head><body>x</body></html>';
+  await workshop.build(item({ make: 'printable', body, title: 'Habit Grid' }));
+  const card = engine.snapshot().items.find(i => i.action?.type === 'list_product');
+  assert.equal(card.steps.length, 6);
+  assert.deepEqual(card.steps.filter(s => s.copy).map(s => s.copy), ['Habit Grid', '7', 'A 31-day habit grid.']);
+  assert.equal(card.steps[4].folder, 'habit-grid-abcd');
+  assert.match(fs.readFileSync(path.join(root, 'products', 'habit-grid-abcd', 'listing.md'), 'utf8'), /Price: \$7/);
+  assert.throws(() => workshop.openFolder('../etc'), /Bad name/);
+});

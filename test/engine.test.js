@@ -249,3 +249,14 @@ test('Start runs shifts back to back with no end until Stop, and a failed try is
   engine.stopDay();
   assert.equal(engine.workdayDue(), false);
 });
+
+test('a draft that needs the owner comes with numbered steps', async () => {
+  const { engine } = setup(async ({ prompt }) => {
+    if (prompt.includes('"assignments"')) return '{"headline":"h","assignments":[{"agent":"scout","task":"a"}]}';
+    return '{"title":"Etsy shop","summary":"s","body":"b","needsOwner":"Needs your Etsy account","ownerSteps":["1. Open https://www.etsy.com/sell","2) Click Get started"]}';
+  }, true, true);
+  await engine.runShift();
+  const i = engine.snapshot().items[0];
+  assert.equal(i.status, 'waiting');
+  assert.deepEqual(i.steps.map(s => s.text), ['Open https://www.etsy.com/sell', 'Click Get started']);
+});

@@ -98,6 +98,7 @@ export function createApp({ dataDir, outbox, demo, run, vidiq, renderVideo, pdf,
           engine.runShift().catch(e => console.error('Shift:', e.message));
           return send(res, 202, { ok: true });
         }
+        if (url.pathname === '/api/open-folder') return send(res, 200, { dir: workshop.openFolder(b.slug) });
         if (url.pathname === '/api/decide') return send(res, 200, decide(b.id, b.decision, b.note));
         if (url.pathname === '/api/chat') return send(res, 200, { reply: await engine.chat(b.agentId, b.message) });
         if (url.pathname === '/api/revenue') { engine.addRevenue(b.amount, b.label); return send(res, 200, { ok: true }); }

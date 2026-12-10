@@ -187,6 +187,17 @@ function crew(v) {
     ...queued.map(a => el('span', { className: 'mate' }, avatar(a, true), `${a.name} is up next`)));
 }
 
+// Numbered steps for anything only the owner can do, with links, copy buttons and a way to find the file.
+function stepList(steps) {
+  return el('ol', { className: 'steps' }, ...steps.map(s => el('li', {},
+    el('span', {}, ...s.text.split(/(https:\/\/[^\s)]+)/).map((part, n) => n % 2 ? el('a', { href: part, target: '_blank', rel: 'noopener noreferrer' }, part.replace(/^https:\/\//, '')) : part)),
+    s.copy ? el('div', { className: 'paste' }, el('code', {}, s.copy),
+      el('button', { className: 'small', onclick: () => navigator.clipboard.writeText(s.copy).then(() => toast('Copied')) }, 'Copy')) : null,
+    s.link || s.folder ? el('div', { className: 'row small' },
+      s.link ? el('a', { href: s.link, target: '_blank', rel: 'noopener noreferrer' }, s.label ?? 'Open') : null,
+      s.folder ? el('button', { className: 'small', onclick: () => post('/api/open-folder', { slug: s.folder }).then(r => r && toast('Opened the folder')) }, 'Show the PDF in its folder') : null) : null)));
+}
+
 // Plain words on what the green button really does, and what is left for the owner.
 function approveDoes(i) {
   const t = i.action?.type, a = agent(i.agentId);
@@ -221,8 +232,8 @@ function itemCard(i) {
     act0?.type === 'schedule_post' && el('pre', { className: 'small' }, `${act0.title}\n\n${act0.caption}`),
     i.status === 'failed' && i.result && el('p', { className: 'risk' }, '✕', i.result),
     i.risk && i.status !== 'failed' && el('p', { className: 'risk' }, '⚠', i.risk),
-    el('p', { className: 'small does' }, approveDoes(i)),
-    links.length ? el('div', { className: 'row small', style: 'margin-top:6px' }, ...links) : null,
+    i.steps?.length && i.status !== 'failed' ? stepList(i.steps) : el('p', { className: 'small does' }, approveDoes(i)),
+    links.length && !i.steps?.length ? el('div', { className: 'row small', style: 'margin-top:6px' }, ...links) : null,
     note && el('div', { style: 'margin-top:8px' }, note),
     i.status === 'running' ? el('p', { className: 'muted small' }, 'Working on it…') : el('div', { className: 'actions' },
       el('button', { className: 'primary', onclick: act('approve') }, i.status === 'failed' ? 'Try again' : act0 ? APPROVE[act0.type] ?? 'Go' : 'Approve'),
