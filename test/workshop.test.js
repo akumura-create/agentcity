@@ -82,6 +82,7 @@ test('publishing pushes the page to GitHub Pages only after the tap', async () =
   const calls = [];
   const fetchFn = async (url, opts) => {
     calls.push([opts.method, url.replace('https://api.github.com', '')]);
+    if (url.includes('indexnow')) { assert.equal(opts.headers.authorization, undefined); return { ok: true, status: 202 }; } // never sent the GitHub token
     assert.equal(opts.headers.authorization, 'Bearer tok');
     const ok = body => ({ ok: true, status: 200, json: async () => body });
     if (url.endsWith('/repos/me/sites')) return ok({ default_branch: 'main' });
@@ -101,7 +102,12 @@ test('publishing pushes the page to GitHub Pages only after the tap', async () =
   await new Promise(r => setTimeout(r, 20));
   assert.deepEqual(calls.slice(0, 5).map(c => c[0]), ['GET', 'GET', 'PUT', 'GET', 'POST']);
   // then the store home page, sitemap and robots file, so search engines find every page
-  assert.deepEqual(calls.slice(5).filter(c => c[0] === 'PUT').map(c => c[1].split('/contents/')[1]), ['index.html', 'sitemap.xml', 'robots.txt']);
+  const hub = calls.slice(5).filter(c => c[0] === 'PUT').map(c => c[1].split('/contents/')[1]);
+  assert.deepEqual(hub.slice(0, 3), ['index.html', 'sitemap.xml', 'robots.txt']);
+  assert.match(hub[3], /^[0-9a-f]{32}\.txt$/); // the IndexNow key file
+  // and search engines are told about the new pages, once
+  assert.ok(calls.some(c => c[0] === 'POST' && c[1] === 'https://api.indexnow.org/indexnow'));
+  assert.equal(store.state.indexNowSent.length, 2);
   const s = engine.snapshot();
   assert.equal(s.items.find(i => i.id === card.id).status, 'approved');
   assert.equal(s.built[0].published, 'https://me.github.io/sites/tip-jar-abcd/');
@@ -173,7 +179,7 @@ test('fully automatic: sites publish and videos get scheduled with no tap', asyn
   assert.equal(s.items.filter(i => i.status === 'waiting').length, 0);
   assert.ok(s.items.every(i => i.auto && i.status === 'approved'), JSON.stringify(s.items.map(i => [i.status, i.result])));
   assert.equal(scheduled.length, 1);
-  assert.equal(calls.length, 11); // the page (5 calls) and the store home page, sitemap and robots file (6)
+  assert.equal(calls.length, 14); // the page (5 calls), the store home page, sitemap, robots and IndexNow key files (8), and the IndexNow ping (1)
 });
 
 test('a token pasted in Settings is saved locally and releases waiting sites', async () => {
@@ -194,7 +200,7 @@ test('a token pasted in Settings is saved locally and releases waiting sites', a
   assert.equal(fs.readFileSync(path.join(store.dir, 'github-token.txt'), 'utf8'), 'github_pat_' + 'a'.repeat(40));
   await new Promise(r => setTimeout(r, 20));
   assert.equal(engine.snapshot().items.find(i => i.action?.type === 'publish_site').status, 'approved');
-  assert.equal(calls.length, 11); // the page (5 calls) and the store home page, sitemap and robots file (6)
+  assert.equal(calls.length, 14); // the page (5 calls), the store home page, sitemap, robots and IndexNow key files (8), and the IndexNow ping (1)
   assert.ok(!JSON.stringify(engine.snapshot()).includes('github_pat_'));
 });
 
