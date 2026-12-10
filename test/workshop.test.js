@@ -214,7 +214,7 @@ test('when YouTube\'s daily upload limit is used, the post waits and goes again 
 
 test('when vidIQ cannot post, Windsor.ai puts it on Instagram and YouTube waits in line', async () => {
   const root = tmp(), store = createStore(path.join(root, 'data'));
-  Object.assign(store.config, { autoPost: true, backupPost: true, windsorServer: 'Windsor_ai', publishRepo: 'me/sites' });
+  Object.assign(store.config, { autoPost: true, backupPost: true, windsorServer: 'Windsor_ai', windsorAccounts: { INSTAGRAM: { id: '178' } }, publishRepo: 'me/sites' });
   fs.writeFileSync(path.join(store.dir, 'github-token.txt'), 'github_pat_x');
   const videoDir = path.join(root, 'videos'); fs.mkdirSync(videoDir); fs.writeFileSync(path.join(videoDir, 'a.mp4'), 'MP4');
   let workshop;
@@ -235,12 +235,12 @@ test('when vidIQ cannot post, Windsor.ai puts it on Instagram and YouTube waits 
     return ok({});
   };
   const reels = [];
-  const windsor = { publishReel: async (server, r) => { reels.push({ server, ...r }); return { url: 'https://www.instagram.com/reel/abc/' }; } };
+  const windsor = { publishReel: async (server, account, r) => { reels.push({ server, account, ...r }); return { url: 'https://www.instagram.com/reel/abc/' }; } };
   workshop = createWorkshop({ engine, store, root, posts, fetchFn, windsor, videoDir, wait: async () => {} });
   workshop.video({ name: 'a.mp4', title: 'A', caption: 'cap' });
   await new Promise(r => setTimeout(r, 30));
   const card = store.state.items.find(i => i.action?.type === 'schedule_post');
-  assert.deepEqual(reels, [{ server: 'Windsor_ai', videoUrl: 'https://me.github.io/sites/media/a.mp4', caption: 'cap' }]);
+  assert.deepEqual(reels, [{ server: 'Windsor_ai', account: '178', videoUrl: 'https://me.github.io/sites/media/a.mp4', caption: 'cap' }]);
   assert.equal(recorded[0].platform, 'INSTAGRAM');
   assert.equal(card.status, 'waiting');
   assert.ok(card.retryAt > Date.now());

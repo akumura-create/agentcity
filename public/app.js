@@ -39,7 +39,9 @@ async function post(url, body = {}) {
 }
 
 const agent = id => S.config.agents.find(a => a.id === id) ?? { id, name: id, role: '', color: '#888' };
-const pending = () => S.items.filter(i => ['waiting', 'held', 'running'].includes(i.status) || (i.action && i.status === 'failed')).reverse();
+// Posts that go out by themselves are not the owner's job, so they stay out of Needs you (they show in Shipped).
+const selfGoing = i => i.action?.type === 'schedule_post' && S.config.autoPost && i.status !== 'failed';
+const pending = () => S.items.filter(i => (['waiting', 'held', 'running'].includes(i.status) || (i.action && i.status === 'failed')) && !selfGoing(i)).reverse();
 // Red means the owner has to do something with their own hands, not just tap.
 const youDo = i => i.status === 'failed' || i.action?.type === 'list_product' || (i.action?.type === 'publish_site' && !S.publishReady) || (!i.action && !!i.risk);
 const money = n => `${S.config.currency}${Number(n).toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
@@ -162,7 +164,7 @@ function workCell(i) {
 }
 
 function ventures() {
-  const order = { active: 0, testing: 1, idea: 2, paused: 3, dropped: 4 };
+  const order = { proposed: 0, active: 1, testing: 2, idea: 3, paused: 4, dropped: 5, declined: 6 };
   const list = [...S.ventures].sort((a, b) => order[a.status] - order[b.status] || b.score - a.score);
   if (!list.length) return [el('div', { className: 'empty' }, el('b', {}, 'No ventures yet'), 'The next shift starts a portfolio: a store, a flip, a digital product, and more.')];
   return [
@@ -170,7 +172,9 @@ function ventures() {
     ...list.map(v => el('div', { className: 'card', style: v.status === 'dropped' ? 'opacity:.6' : '' },
       el('div', { className: 'top' }, el('b', { className: 'grow' }, v.name), el('span', { className: `stage ${v.status}` }, v.status)),
       el('p', { className: 'muted small' }, v.model),
-      el('p', { className: 'small' }, v.status === 'dropped' && v.reason ? `Dropped: ${v.reason}` : v.thesis),
+      el('p', { className: 'small' }, ['dropped', 'declined'].includes(v.status) && v.reason ? `${v.status === 'declined' ? 'Declined' : 'Dropped'}: ${v.reason}` : v.thesis),
+      v.launch && ['testing', 'idea'].includes(v.status) ? el('p', { className: 'small', style: 'margin-top:4px' },
+        `Launch: ${v.launch.product ? '✓' : '○'} paid product · ${v.launch.page ? '✓' : '○'} live page · ${Math.min(v.launch.videos, 2)}/2 videos${v.acceptedAt ? ` · day ${Math.floor((Date.now() - v.acceptedAt) / 86400000) + 1} of 7` : ''}`) : null,
       el('div', { className: 'meter' }, el('i', { style: `width:${v.score * 10}%` })),
       el('div', { className: 'row small muted' }, el('span', { className: 'grow' }, `Score ${v.score}/10 · ${v.done ?? 0} pieces of work`),
         el('span', {}, v.updatedAt ? ago(v.updatedAt) : '')),
@@ -205,12 +209,13 @@ function approveDoes(i) {
   if (i.status === 'failed') return 'Try again repeats the step that failed.';
   if (t === 'publish_site') return S.publishReady ? 'Publish puts it live on the web (GitHub Pages) right away. Nothing else for you to do.' : 'Publishing is not set up yet: paste your GitHub token in Settings first. After that this goes out by itself.';
   if (t === 'schedule_post') return `Schedule books the post in vidIQ for ${new Date(i.action.at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}. Nothing else for you to do.`;
+  if (t === 'venture_idea') return 'Accept starts a 7-day sprint: the team builds the paid product, a landing page and 2 videos, then launches. Decline drops it and the team will not suggest it again.';
   if (t === 'list_product') return 'The app cannot do this one. Open Gumroad, add a product, upload the PDF, set the price, publish. Then tap Done, which only checks it off.';
   const then = a.id === 'quill' ? 'turns it into a finished video' : i.body?.startsWith('<!doctype') ? 'puts it live on this computer' : 'saves it and the team builds on it next shift';
   return `Approve ${then}. It does not buy, send or post anything.${i.risk ? ' If it involves money, an account or contacting people, that real-world step is yours.' : ''}`;
 }
 
-const APPROVE = { publish_site: 'Publish', schedule_post: 'Schedule', list_product: "Done, it's listed" };
+const APPROVE = { publish_site: 'Publish', schedule_post: 'Schedule', list_product: "Done, it's listed", venture_idea: 'Accept' };
 
 function itemCard(i) {
   const a = agent(i.agentId), v = venture(i.ventureId), act0 = i.action;
@@ -229,6 +234,7 @@ function itemCard(i) {
       i.status === 'held' && el('span', { className: 'stage paused' }, 'Later')),
     el('button', { className: 'item-title', onclick: () => showItem(i.id) }, i.title),
     i.summary && el('p', { className: 'muted small' }, i.summary),
+    act0?.type === 'venture_idea' && el('pre', { className: 'small' }, i.body),
     act0?.type === 'schedule_post' && el('video', { src: act0.open, controls: true, preload: 'metadata', className: 'preview' }),
     act0?.type === 'schedule_post' && el('pre', { className: 'small' }, `${act0.title}\n\n${act0.caption}`),
     i.status === 'failed' && i.result && el('p', { className: 'risk' }, '✕', i.result),
@@ -242,7 +248,7 @@ function itemCard(i) {
       el('button', { className: 'primary', onclick: act('approve') }, i.status === 'failed' ? 'Try again' : act0 ? APPROVE[act0.type] ?? 'Go' : 'Approve'),
       i.status === 'waiting' && el('button', { onclick: act('hold') }, 'Later'),
       !act0 && el('button', { onclick: act('redo') }, 'Redo'),
-      el('button', { className: 'danger', onclick: act('reject') }, act0 ? 'Skip' : 'Reject')));
+      el('button', { className: 'danger', onclick: act('reject') }, act0?.type === 'venture_idea' ? 'Decline' : act0 ? 'Skip' : 'Reject')));
 }
 
 const KIND = { site: 'Live web page', product: 'Product file (PDF)', video: 'Video' };
@@ -258,10 +264,17 @@ function builtCell(b) {
 
 function approvals() {
   const list = pending();
-  if (!list.length) return [el('div', { className: 'empty' }, el('b', {}, 'All clear'),
-    S.config.autopilot ? 'Only things that spend money, go public, or touch accounts or legal will show up here.' : 'Nothing waiting. Run a shift to put the team to work.')];
-  // Things that need your own hands come first.
-  return [...list.filter(youDo), ...list.filter(i => !youDo(i))].map(itemCard);
+  const on = !!S.config.autoAcceptIdeas;
+  const ideaSwitch = el('div', { className: 'list', style: 'margin-bottom:10px' }, el('div', { className: 'row' },
+    el('div', { className: 'grow' }, el('b', {}, 'Auto-accept new ideas'),
+      el('div', { className: 'muted small' }, on ? 'On: new venture ideas start straight away. Turn off when you are back.' : 'Off: each new venture idea waits here for you to accept or decline.')),
+    el('button', { className: 'switch', role: 'switch', 'aria-checked': String(on), 'aria-label': 'Auto-accept new ideas',
+      onclick: async () => { if (await post('/api/settings', { autoAcceptIdeas: !on })) toast(on ? 'New ideas will wait for you' : 'New ideas start by themselves'); } })));
+  if (!list.length) return [ideaSwitch, el('div', { className: 'empty' }, el('b', {}, 'All clear'),
+    S.config.autopilot ? 'New venture ideas, and things only you can do (money, logins, legal), show up here.' : 'Nothing waiting. Run a shift to put the team to work.')];
+  // Things that need your own hands come first, then ideas to accept.
+  const idea = i => i.action?.type === 'venture_idea';
+  return [ideaSwitch, ...[...list.filter(youDo), ...list.filter(i => !youDo(i) && idea(i)), ...list.filter(i => !youDo(i) && !idea(i))].map(itemCard)];
 }
 
 function activity() {
@@ -280,6 +293,14 @@ function activity() {
 
 // Everything that went out into the world, with the numbers it earned.
 const VERDICT = { 'double down': 'var(--green)', 'keep testing': 'var(--blue)', 'ship something': 'var(--orange)', 'ship or drop': 'var(--orange)', drop: 'var(--red)' };
+function postLine(key) {
+  const c = S.items.find(i => i.key === `post:${key.slice('video:'.length)}`);
+  if (!c) return 'Made, waiting to post';
+  if (c.status === 'running') return 'Posting now';
+  if (c.status === 'failed') return `Could not post: ${c.result ?? ''}`.slice(0, 140);
+  if (c.retryAt) return `Goes out by itself after ${new Date(c.retryAt).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}`;
+  return 'In line, goes out by itself';
+}
 function shippedTab() {
   const list = S.shipped ?? [];
   const live = list.filter(s => s.live);
@@ -292,7 +313,7 @@ function shippedTab() {
     s.image ? el('img', { src: s.image, className: 'thumb', alt: '', onerror: e => e.target.replaceWith(el('span', { className: `kind ${s.kind}` }, '▤')) })
       : el('span', { className: `kind ${s.kind}` }, s.kind === 'site' ? '◎' : s.kind === 'product' ? '▤' : '▶'),
     el('div', { className: 'grow', style: 'min-width:0' }, el('div', { className: 'cell' }, el('span', { className: 't' }, s.title)),
-      el('div', { className: 'small', style: `color:${s.live ? 'var(--green)' : 'var(--orange)'}` }, s.status),
+      el('div', { className: 'small', style: `color:${s.live ? 'var(--green)' : 'var(--orange)'}` }, s.status === 'Made, waiting to post' ? postLine(s.key) : s.status),
       el('div', { className: 'small muted' }, [venture(s.ventureId)?.name, s.views != null ? `${s.views.toLocaleString()} views` : s.kind === 'video' && s.live ? 'views not checked yet' : '',
         s.kind === 'product' ? `${s.sales} sales${s.revenue ? ` · ${money(s.revenue)}` : ''}` : '', s.at > Date.now() ? `scheduled for ${new Date(s.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : ago(s.at)].filter(Boolean).join(' · '))),
     s.url && el('a', { href: s.url, target: '_blank', rel: 'noopener noreferrer', className: 'small' }, 'Live'),
@@ -455,9 +476,9 @@ function showSettings() {
   const check = (label, on) => { const x = el('input', { type: 'checkbox', checked: !!on }); return [x, el('label', { className: 'row small' }, x, label)]; };
   const [autoPost, postRow] = check('Post finished videos by itself (one a day, 6 PM)', c.autoPost);
   const [autoPublish, pubRow] = check('Publish finished sites to the web by itself', c.autoPublish);
-  const [backupPost, backupRow] = check('If vidIQ cannot post, use Windsor.ai to post to Instagram', c.backupPost);
-  const backupNote = el('p', { className: 'muted small' }, c.windsorServer ? (c.backupPost ? 'Backup poster is ready (Windsor.ai, Instagram Reels).' : 'Windsor.ai found. Tick the box above to use it.') : 'Backup poster not set up. Connect Windsor.ai in Claude, then tap Test backup.');
-  const testBackup = el('button', { onclick: async () => { backupNote.textContent = 'Looking for Windsor.ai… (about a minute)'; const r = await post('/api/backup/test'); backupNote.textContent = r ? r.note : 'Windsor.ai was not found. See the steps in README.'; if (r) backupPost.checked = !!r.instagram; } }, 'Test backup');
+  const [backupPost, backupRow] = check('If vidIQ cannot post, post through Windsor.ai instead (Instagram, YouTube)', c.backupPost);
+  const backupNote = el('p', { className: 'muted small' }, c.windsorServer ? (c.backupPost ? `Backup poster is ready (Windsor.ai: ${Object.keys(c.windsorAccounts ?? {}).map(p => p === 'INSTAGRAM' ? 'Instagram' : 'YouTube').join(', ') || 'no accounts'}).` : 'Windsor.ai found. Tick the box above to use it.') : 'Backup poster not set up. Connect Windsor.ai in Claude, then tap Test backup.');
+  const testBackup = el('button', { onclick: async () => { backupNote.textContent = 'Looking for Windsor.ai… (about a minute)'; const r = await post('/api/backup/test'); backupNote.textContent = r ? r.note : 'Windsor.ai was not found. See the steps in README.'; if (r) backupPost.checked = !!(r.instagram || r.youtube); } }, 'Test backup');
   show({ type: 'settings' }, el('h2', {}, 'Settings'),
     field('Mission (what the whole city is for)', mission),
     field('What exists already', business), field('Monthly goal', goal),

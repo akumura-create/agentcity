@@ -31,8 +31,9 @@ test('with autopilot off, a shift produces drafts and a brief, and nothing is au
   const { engine, dir } = setup();
   await engine.runShift();
   const s = engine.snapshot();
-  assert.equal(s.items.length, 4);
-  assert.ok(s.items.every(i => i.status === 'waiting'));
+  const drafts = s.items.filter(i => !i.action); // new ideas are cards of their own
+  assert.equal(drafts.length, 4);
+  assert.ok(drafts.every(i => i.status === 'waiting'));
   assert.equal(s.brief.assignments.length, 4);
   assert.equal(s.shift, null);
   assert.equal(fs.existsSync(path.join(dir, 'outbox')), false);
@@ -41,7 +42,7 @@ test('with autopilot off, a shift produces drafts and a brief, and nothing is au
 test('only approval writes to the outbox; notes become lessons', async () => {
   const { engine, store } = setup();
   await engine.runShift();
-  const [a, b, c] = engine.snapshot().items;
+  const [a, b, c] = engine.snapshot().items.filter(i => !i.action);
   assert.ok(fs.existsSync(engine.decide(a.id, 'approve').file));
   engine.decide(b.id, 'reject', 'too long');
   assert.deepEqual(store.state.lessons[b.agentId], ['too long']);
@@ -284,4 +285,41 @@ test('the owner can reset today\'s run count', () => {
   engine.resetRuns();
   assert.deepEqual(store.state.runs, {});
   assert.equal(engine.snapshot().runsToday, 0);
+});
+
+test('new venture ideas wait for the owner; accept, decline and auto-accept', async () => {
+  const plan = JSON.stringify({ headline: 'h', ventures: [{ name: 'Wedding planner pack', model: 'Digital product', thesis: 'Brides pay for checklists', firstProduct: '40-page planner', price: '$19', test: '3 sales in 7 days' }],
+    assignments: [{ agent: 'forge', task: 'build the planner', venture: 'Wedding planner pack', make: 'printable' }, { agent: 'scout', task: 'research', venture: '' }] });
+  const ran = [];
+  const { store, engine } = setup(async ({ prompt }) => { if (/Plan this shift/.test(prompt)) return plan; ran.push(prompt); return '{"title":"t","body":"b"}'; }, false, true);
+  await engine.runShift();
+  const v = store.state.ventures.find(x => x.name === 'Wedding planner pack');
+  assert.equal(v.status, 'proposed');
+  const card = store.state.items.find(i => i.action?.type === 'venture_idea');
+  assert.equal(card.status, 'waiting');
+  assert.match(card.body, /40-page planner \(\$19\)/);
+  assert.equal(ran.length, 1, 'no work on an idea that is waiting');
+  engine.decide(card.id, 'reject', 'not my thing');
+  assert.equal(v.status, 'declined');
+  await engine.runShift();
+  assert.equal(store.state.items.filter(i => i.action?.type === 'venture_idea').length, 1, 'a declined idea is not proposed again');
+  // auto-accept
+  store.state.ventures = []; store.state.items = [];
+  engine.updateSettings({ autoAcceptIdeas: true });
+  await engine.runShift();
+  assert.equal(store.state.ventures[0].status, 'testing');
+  assert.ok(store.state.ventures[0].acceptedAt);
+});
+
+test('a venture launches when product, live page and 2 videos are out, and is dropped after 7 days without', async () => {
+  const { store, engine } = setup(async () => '{"headline":"h","assignments":[{"agent":"scout","task":"x"}]}', false, true);
+  store.state.ventures = [{ id: 'v1', name: 'A', status: 'testing', acceptedAt: Date.now() }, { id: 'v2', name: 'B', status: 'testing', acceptedAt: Date.now() - 8 * 86400000 }];
+  engine.addBuilt({ key: 'product:a', kind: 'product', ventureId: 'v1', title: 'A' });
+  engine.addBuilt({ key: 'site:a', kind: 'site', ventureId: 'v1', title: 'A', published: 'https://x/' });
+  engine.addBuilt({ key: 'video:1', kind: 'video', ventureId: 'v1', title: '1' });
+  assert.equal(store.state.ventures[0].status, 'testing');
+  engine.addBuilt({ key: 'video:2', kind: 'video', ventureId: 'v1', title: '2' });
+  assert.equal(store.state.ventures[0].status, 'active');
+  await engine.runShift();
+  assert.equal(store.state.ventures[1].status, 'dropped');
 });

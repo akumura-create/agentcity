@@ -74,3 +74,10 @@ When vidIQ cannot post (YouTube's 3 uploads a day are used, out of credits, or n
 1. In claude.ai, open Settings, then Connectors, add "Windsor.ai for Social Media", and sign in.
 2. In Windsor.ai, connect your Instagram (Business or Creator) account.
 3. Restart Agent City, open Settings, tap **Test backup**, and keep the box ticked. Save.
+
+## New ideas and launch sprints
+
+- New venture ideas arrive in **Needs you** with Accept and Decline. Nothing is built for an idea until you accept it. A declined idea is never proposed again.
+- **Auto-accept new ideas** (top of Needs you) starts ideas straight away, for when you are away.
+- Each accepted venture runs a 7-day sprint: a paid product, a live landing page and 2 videos. When all three are out it is marked launched (active). If it is not launched by day 7 it is dropped. The team works on at most 2 unlaunched ventures at a time and finishes them before starting new ones.
+- Video posts never sit in Needs you while automatic posting is on. They show in Shipped with when they go out.

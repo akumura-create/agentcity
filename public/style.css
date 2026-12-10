@@ -103,6 +103,8 @@ p { margin: 4px 0; }
 .stage.testing { color: var(--orange); background: rgb(255 159 10 / .15); }
 .stage.active { color: var(--green); background: rgb(48 209 88 / .15); }
 .stage.paused { color: var(--muted); background: var(--fill-2); }
+.stage.proposed { color: var(--purple); background: rgb(191 90 242 / .15); }
+.stage.declined { color: var(--muted); background: var(--fill-2); }
 .stage.dropped { color: var(--red); background: rgb(255 69 58 / .14); }
 .meter { height: 4px; border-radius: 2px; background: var(--fill); overflow: hidden; margin: 8px 0 4px; }
 .meter i { display: block; height: 100%; background: linear-gradient(90deg, var(--blue), var(--purple)); border-radius: 2px; }
