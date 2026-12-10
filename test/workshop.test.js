@@ -169,8 +169,9 @@ test('a product card carries numbered steps with the text to paste', async () =>
   await workshop.build(item({ make: 'printable', body, title: 'Habit Grid' }));
   const card = engine.snapshot().items.find(i => i.action?.type === 'list_product');
   assert.equal(card.steps.length, 6);
-  assert.deepEqual(card.steps.filter(s => s.copy).map(s => s.copy), ['Habit Grid', '7', 'A 31-day habit grid.']);
+  assert.deepEqual(card.steps.filter(s => s.copy).map(s => s.copy).slice(0, 3), ['Habit Grid', '7', 'A 31-day habit grid.']);
   assert.equal(card.steps[4].folder, 'habit-grid-abcd');
+  assert.equal(card.steps[4].copy, path.join(root, 'products', 'habit-grid-abcd', 'habit-grid-abcd.pdf'));
   assert.match(fs.readFileSync(path.join(root, 'products', 'habit-grid-abcd', 'listing.md'), 'utf8'), /Price: \$7/);
   assert.throws(() => workshop.openFolder('../etc'), /Bad name/);
 });

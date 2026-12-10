@@ -16,9 +16,12 @@
   <span class="brand">Agent City</span>
   <span id="demoTag" class="chip" hidden>Demo</span>
   <span id="pilot" class="chip"></span>
+  <button id="restorePanel" class="chip restore" hidden>Control Center</button>
+  <button id="restoreDialog" class="chip restore" hidden></button>
 </header>
 
 <aside id="panel" class="glass sheet" aria-label="Control center">
+  <div class="lights"><button class="light red" id="panelClose" title="Close" aria-label="Close"></button><button class="light yellow" id="panelMin" title="Minimize" aria-label="Minimize"></button><button class="light green" id="panelMax" title="Maximize" aria-label="Maximize"></button></div>
   <div class="sheet-head">
     <div>
       <h1>Control Center</h1>
@@ -41,7 +44,7 @@
 <nav id="dock" class="glass" aria-label="Team"></nav>
 <div id="toast" class="glass" role="status" hidden></div>
 
-<dialog id="dialog" class="glass"><form method="dialog"><button class="close icon" aria-label="Close">✕</button></form><div id="dialogBody"></div></dialog>
+<dialog id="dialog" class="glass"><div class="lights"><button class="light red" id="dialogClose" title="Close" aria-label="Close"></button><button class="light yellow" id="dialogMin" title="Minimize" aria-label="Minimize"></button><button class="light green" id="dialogMax" title="Maximize" aria-label="Maximize"></button></div><div id="dialogBody"></div></dialog>
 
 <script type="module" src="/app.js"></script>
 </body>

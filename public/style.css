@@ -181,3 +181,21 @@ button.link { background: none; border: 0; color: var(--muted); padding: 6px 0 0
 .steps .paste { display: flex; gap: 8px; align-items: flex-start; margin-top: 6px; }
 .steps code { flex: 1; background: var(--fill-2); border-radius: 8px; padding: 6px 8px; font-size: 12.5px; white-space: pre-wrap; word-break: break-word; }
 .steps .row { margin-top: 6px; gap: 12px; }
+
+/* Mac-style window buttons */
+.lights { display: flex; gap: 8px; padding: 14px 18px 0; }
+dialog .lights { padding: 0 0 12px; }
+.light { width: 13px; height: 13px; border-radius: 50%; padding: 0; border: 0; box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / .25); position: relative; }
+.light.red { background: #ff5f57; } .light.yellow { background: #febc2e; } .light.green { background: #28c840; }
+.light::after { position: absolute; inset: 0; display: grid; place-items: center; font: 700 9px/1 -apple-system, system-ui, sans-serif; color: rgb(0 0 0 / .55); opacity: 0; }
+.lights:hover .light::after { opacity: 1; }
+.light.red::after { content: '×'; } .light.yellow::after { content: '−'; } .light.green::after { content: '+'; }
+.light:hover { transform: none; filter: brightness(1.05); }
+.sheet { transition: width .25s ease, height .25s ease; }
+.sheet.mini { bottom: auto; height: auto; }
+.sheet.mini .segmented, .sheet.mini .sheet-body { display: none; }
+.sheet.max { width: min(1100px, calc(100vw - 32px)); }
+.sheet[hidden] { display: none; }
+dialog.max { width: calc(100vw - 32px); max-width: none; height: calc(100vh - 32px); max-height: none; }
+.chip.restore { cursor: pointer; color: var(--text); background: var(--fill); border: 0; }
+.chip.restore:hover { background: rgb(120 120 128 / .32); }

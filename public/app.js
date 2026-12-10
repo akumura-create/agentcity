@@ -1,7 +1,7 @@
 // Control Center. All agent text is added with textContent, never as HTML.
 import { icon } from '/icons.js';
 const $ = id => document.getElementById(id);
-let S = null, city = null, open = null, tab = 'overview';
+let S = null, city = null, open = null, tab = 'overview', minimized = false;
 
 function el(tag, props = {}, ...kids) {
   const n = document.createElement(tag);
@@ -314,6 +314,8 @@ for (const b of document.querySelectorAll('.segmented button')) b.addEventListen
 
 function show(kind, ...nodes) {
   open = kind;
+  minimized = false;
+  $('restoreDialog').hidden = true;
   $('dialogBody').replaceChildren(...nodes.filter(Boolean));
   if (!$('dialog').open) $('dialog').showModal();
 }
@@ -328,7 +330,8 @@ function showItem(id) {
     i.risk && el('p', { className: 'risk' }, '⚠', i.risk),
     el('pre', {}, i.body),
     el('div', { className: 'row' }, el('button', { onclick: () => navigator.clipboard.writeText(i.body).then(() => toast('Copied')) }, 'Copy text'),
-      i.file ? el('span', { className: 'muted small' }, `Saved in outbox`) : null));
+      i.file ? el('button', { onclick: () => navigator.clipboard.writeText(i.file).then(() => toast('File location copied')) }, 'Copy file location') : null),
+    i.file ? el('p', { className: 'muted small' }, `Saved at ${i.file}`) : null);
 }
 
 // The live part of an agent's card: what they are on now, what is queued, what they finished.
@@ -509,7 +512,32 @@ async function showPosts() {
 }
 
 $('postsBtn').addEventListener('click', () => S && showPosts());
-$('dialog').addEventListener('close', () => { open = null; });
+$('dialog').addEventListener('close', () => { if (!minimized) open = null; });
+
+// Window buttons, like on a Mac: red closes, yellow tucks it away into the top bar, green makes it big.
+const panel = $('panel'), dialog = $('dialog');
+$('panelClose').addEventListener('click', () => { panel.hidden = true; $('restorePanel').hidden = false; });
+$('panelMin').addEventListener('click', () => { panel.classList.toggle('mini'); panel.classList.remove('max'); });
+$('panelMax').addEventListener('click', () => { panel.classList.toggle('max'); panel.classList.remove('mini'); });
+$('restorePanel').addEventListener('click', () => { panel.hidden = false; panel.classList.remove('mini'); $('restorePanel').hidden = true; });
+$('dialogClose').addEventListener('click', () => dialog.close());
+$('dialogMin').addEventListener('click', () => {
+  minimized = true;
+  dialog.close();
+  const r = $('restoreDialog');
+  r.textContent = `↑ ${dialog.querySelector('h2')?.textContent ?? 'Window'}`;
+  r.hidden = false;
+});
+$('dialogMax').addEventListener('click', () => dialog.classList.toggle('max'));
+$('restoreDialog').addEventListener('click', () => { minimized = false; $('restoreDialog').hidden = true; dialog.showModal(); if (S) render(); });
+
+// Links open in their own window, so Agent City stays on screen.
+document.addEventListener('click', e => {
+  const a = e.target.closest?.('a[href]');
+  if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  e.preventDefault();
+  window.open(a.href, '_blank', 'popup,width=1200,height=860,noopener');
+});
 $('settingsBtn').addEventListener('click', () => S && showSettings());
 
 let loading = false, again = false;
