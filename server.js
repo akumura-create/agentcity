@@ -100,7 +100,12 @@ export function createApp({ dataDir, outbox, demo, run, vidiq, renderVideo, pdf,
         if (url.pathname === '/api/chat') return send(res, 200, { reply: await engine.chat(b.agentId, b.message) });
         if (url.pathname === '/api/revenue') { engine.addRevenue(b.amount, b.label); return send(res, 200, { ok: true }); }
         if (url.pathname === '/api/result') { engine.addResult(b.text); return send(res, 200, { ok: true }); }
-        if (url.pathname === '/api/settings') { engine.updateSettings(b); return send(res, 200, { ok: true }); }
+        if (url.pathname === '/api/settings') {
+          const { githubToken, ...rest } = b;
+          engine.updateSettings(rest);
+          if (githubToken) workshop.saveToken(githubToken); else workshop.publishWaiting();
+          return send(res, 200, { ok: true });
+        }
         if (url.pathname === '/api/posts/schedule') { posts.schedule(b); return send(res, 202, { ok: true }); }
         if (url.pathname === '/api/posts/refresh') { await posts.refresh(); return send(res, 200, postsView()); }
         if (url.pathname === '/api/video') { studio.make(approvedItem(b.id)).catch(() => {}); return send(res, 202, { ok: true }); }

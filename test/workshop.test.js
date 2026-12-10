@@ -140,3 +140,25 @@ test('fully automatic: sites publish and videos get scheduled with no tap', asyn
   assert.equal(scheduled.length, 1);
   assert.equal(calls.length, 5);
 });
+
+test('a token pasted in Settings is saved locally and releases waiting sites', async () => {
+  const calls = [];
+  const fetchFn = async (url, opts) => {
+    calls.push(opts.method);
+    const ok = body => ({ ok: true, status: 200, json: async () => body });
+    if (url.endsWith('/repos/me/sites')) return ok({ default_branch: 'main' });
+    if (opts.method === 'GET') return { ok: false, status: 404, json: async () => ({}) };
+    return ok({ html_url: 'https://me.github.io/sites/' });
+  };
+  const { store, engine, workshop } = setup({ fetchFn, auto: true });
+  engine.updateSettings({ publishRepo: 'me/sites' });
+  await workshop.build(item());
+  assert.equal(engine.snapshot().items.find(i => i.action?.type === 'publish_site').status, 'waiting');
+  assert.throws(() => workshop.saveToken('hello'), /GitHub token/);
+  workshop.saveToken('github_pat_' + 'a'.repeat(40));
+  assert.equal(fs.readFileSync(path.join(store.dir, 'github-token.txt'), 'utf8'), 'github_pat_' + 'a'.repeat(40));
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(engine.snapshot().items.find(i => i.action?.type === 'publish_site').status, 'approved');
+  assert.equal(calls.length, 5);
+  assert.ok(!JSON.stringify(engine.snapshot()).includes('github_pat_'));
+});

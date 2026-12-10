@@ -30,11 +30,12 @@ Both are on by default. Turn either off in Settings and they come back to one ta
 
 Red cards in **Needs you** are things only you can do with your own hands or accounts (for example putting a PDF up on Gumroad, which does not let apps create products, or anything that spends money). Normal cards are one tap.
 
-## Publishing sites (one-time setup)
-1. On GitHub, create an empty **public** repository, for example `sites`.
-2. Create a fine-grained token (GitHub, Settings, Developer settings, Fine-grained tokens) for just that repository with **Contents: Read and write**, **Pages: Read and write** and **Administration: Read and write**.
-3. Paste the token into `data/github-token.txt`, and in **Settings** put `your-name/sites` under "Publish sites to this GitHub repo".
-Pages appear at `https://your-name.github.io/sites/<page>/`. Keep the token private.
+## Publishing sites (one-time setup, about 2 minutes)
+1. Make a **public** repository called `sites`: https://github.com/new?name=sites&visibility=public (public is needed for free GitHub Pages).
+2. Make a token: https://github.com/settings/personal-access-tokens/new?name=Agent+City+publishing&description=Publishes+Agent+City+sites+to+GitHub+Pages&contents=write&pages=write&administration=write&expires_in=90
+   The link fills in the permissions (Contents, Pages and Administration: read and write). Under **Repository access** choose **Only select repositories** and pick `sites`, then **Generate token** and copy it.
+3. In Agent City, open **Settings**, put `your-name/sites` under "Publish sites to this GitHub repo", paste the token under "GitHub token for publishing", and Save.
+The token is saved only in `data/github-token.txt` on this computer and is never shown again. Sites that were waiting go live straight away, at `https://your-name.github.io/sites/<page>/`. When the token expires, paste a new one the same way.
 
 ## Safety
 - Agents run with `claude -p --restricted --safe-mode --strict-mcp-config`: no shell, no files, no connectors, no personal settings. Only the researcher can search the web.

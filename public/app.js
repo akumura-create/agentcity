@@ -368,6 +368,7 @@ function showSettings() {
   const every = el('select', {}, ...[0, 2, 3, 4, 6, 8, 12, 24].map(h => el('option', { value: h, selected: Number(c.autoShiftEveryHours) === h }, h ? `Every ${h} hours` : 'Only when I press Run')));
   const at = el('input', { type: 'time', value: c.dailyShiftAt });
   const repo = el('input', { value: c.publishRepo ?? '', placeholder: 'your-github-name/sites', maxLength: 120 });
+  const ghToken = el('input', { type: 'password', autocomplete: 'off', placeholder: S.publishReady ? 'Saved. Paste a new one to replace it.' : 'Paste the token (github_pat_...)', maxLength: 300 });
   const hours = el('select', {}, ...[8, 12, 16, 20, 24].map(h => el('option', { value: h, selected: Number(c.workdayHours) === h }, `${h} hours`)));
   const check = (label, on) => { const x = el('input', { type: 'checkbox', checked: !!on }); return [x, el('label', { className: 'row small' }, x, label)]; };
   const [autoPost, postRow] = check('Post finished videos by itself (one a day, 6 PM)', c.autoPost);
@@ -380,10 +381,11 @@ function showSettings() {
     field('Between workdays, autopilot shifts (while the app is open)', every),
     field('Also run a shift every day at (empty = off)', at),
     field('Publish sites to this GitHub repo (owner/name)', repo),
-    el('p', { className: 'muted small' }, S.publishReady ? (c.autoPublish ? 'Publishing is set up. New sites go live by themselves.' : 'Publishing is set up. Each new site asks you once before it goes public.') : 'Also put a GitHub token in data/github-token.txt (see README). Until then, Publish cards are red.'),
+    field('GitHub token for publishing', ghToken),
+    el('p', { className: 'muted small' }, S.publishReady ? (c.autoPublish ? 'Publishing is set up. New sites go live by themselves.' : 'Publishing is set up. Each new site asks you once before it goes public.') : 'Paste a GitHub token above (see README). It is saved only on this computer. Until then, Publish cards are red.'),
     el('p', { className: 'muted small' }, `Agent runs today: ${S.runsToday} of ${c.maxRunsPerDay}. Each run uses your Claude plan. Autopilot never starts a shift that would go past the limit.`),
     el('button', { className: 'primary big', onclick: async () => {
-      if (await post('/api/settings', { mission: mission.value, business: business.value, monthlyGoal: goal.value, autoShiftEveryHours: Number(every.value), workdayHours: Number(hours.value), autoPost: autoPost.checked, autoPublish: autoPublish.checked, dailyShiftAt: at.value, publishRepo: repo.value.trim() })) { $('dialog').close(); toast('Saved'); }
+      if (await post('/api/settings', { mission: mission.value, business: business.value, monthlyGoal: goal.value, autoShiftEveryHours: Number(every.value), workdayHours: Number(hours.value), autoPost: autoPost.checked, autoPublish: autoPublish.checked, dailyShiftAt: at.value, publishRepo: repo.value.trim(), ...(ghToken.value.trim() ? { githubToken: ghToken.value.trim() } : {}) })) { $('dialog').close(); toast('Saved'); }
     } }, 'Save'));
 }
 
