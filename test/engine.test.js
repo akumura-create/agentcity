@@ -138,9 +138,18 @@ test('autopilot files safe drafts and holds anything that spends money or goes p
   assert.equal(filed.length, 1);
   assert.ok(filed[0].auto && fs.existsSync(filed[0].file));
   assert.ok(fs.existsSync(path.join(dir, 'outbox')));
-  const held = items.filter(i => i.status === 'waiting');
-  assert.equal(held.length, 2);
-  assert.ok(held.every(i => i.risk));
+  // Fully automatic: anything that needs the owner's hands is dropped, and the agent learns not to do it.
+  const dropped = items.filter(i => i.status === 'rejected');
+  assert.equal(dropped.length, 2);
+  assert.ok(dropped.every(i => i.risk));
+  assert.equal(items.filter(i => i.status === 'waiting').length, 0);
+});
+
+test('with the fully-automatic rule off, risky drafts wait for the owner', async () => {
+  const { engine, store } = setup(async ({ prompt }) => prompt.includes('"assignments"') ? '{"headline":"h","assignments":[{"agent":"scout","task":"a"}]}' : '{"title":"Store plan","summary":"s","body":"x","needsOwner":"Needs $29 for a Shopify plan"}', true, true);
+  store.config.noManual = false;
+  await engine.runShift();
+  assert.equal(engine.snapshot().items[0].status, 'waiting');
 });
 
 test('the manager runs a portfolio of ventures and a playbook', async () => {
@@ -255,7 +264,7 @@ test('a draft that needs the owner comes with numbered steps', async () => {
   const { engine } = setup(async ({ prompt }) => {
     if (prompt.includes('"assignments"')) return '{"headline":"h","assignments":[{"agent":"scout","task":"a"}]}';
     return '{"title":"Etsy shop","summary":"s","body":"b","needsOwner":"Needs your Etsy account","ownerSteps":["1. Open https://www.etsy.com/sell","2) Click Get started"]}';
-  }, true, true);
+  }, true, false);
   await engine.runShift();
   const i = engine.snapshot().items[0];
   assert.equal(i.status, 'waiting');

@@ -477,6 +477,7 @@ function showSettings() {
   const [autoPost, postRow] = check('Post finished videos by itself (one a day, 6 PM)', c.autoPost);
   const [autoPublish, pubRow] = check('Publish finished sites to the web by itself', c.autoPublish);
   const [autoPin, pinRow] = check(`Pin every product and page to Pinterest (up to ${c.pinsPerDay ?? 5} a day, needs Pinterest connected in Windsor.ai)`, c.autoPin);
+  const stripe = el('input', { type: 'password', autocomplete: 'off', placeholder: S.sellReady ? 'Saved. Paste a new one to replace it.' : 'Paste the restricted key (rk_live_...)', maxLength: 300 });
   const gsc = el('input', { placeholder: 'Paste the HTML tag or code from Google Search Console', value: c.googleVerification ?? '', maxLength: 300 });
   const [backupPost, backupRow] = check('If vidIQ cannot post, post through Windsor.ai instead (Instagram, YouTube)', c.backupPost);
   const backupNote = el('p', { className: 'muted small' }, c.windsorServer ? (c.backupPost ? `Backup poster is ready (Windsor.ai: ${Object.keys(c.windsorAccounts ?? {}).map(p => p === 'INSTAGRAM' ? 'Instagram' : 'YouTube').join(', ') || 'no accounts'}).` : 'Windsor.ai found. Tick the box above to use it.') : 'Backup poster not set up. Connect Windsor.ai in Claude, then tap Test backup.');
@@ -492,12 +493,14 @@ function showSettings() {
     field('Also run a shift every day at (empty = off)', at),
     field('Publish sites to this GitHub repo (owner/name)', repo),
     field('GitHub token for publishing', ghToken),
+    field('Stripe key for selling (products go on sale by themselves)', stripe),
+    el('p', { className: 'muted small' }, S.sellReady ? 'Checkout is set up. New products go on sale by themselves.' : 'Not set up: finished products wait until a Stripe key is added (see README).'),
     field('Google Search Console verification (optional)', gsc),
     el('p', { className: 'muted small' }, S.publishReady ? (c.autoPublish ? 'Publishing is set up. New sites go live by themselves.' : 'Publishing is set up. Each new site asks you once before it goes public.') : 'Paste a GitHub token above (see README). It is saved only on this computer. Until then, Publish cards are red.'),
     el('div', { className: 'row' }, el('p', { className: 'muted small grow' }, `Agent runs today: ${S.runsToday} of ${c.maxRunsPerDay}. Each run uses your Claude plan. The count resets at midnight. A workday that runs out waits for midnight, then carries on.`),
       el('button', { onclick: async () => { if (await post('/api/runs/reset')) { toast('Runs reset. The team carries on.'); $('dialog').close(); } } }, "Reset today's runs")),
     el('button', { className: 'primary big', onclick: async () => {
-      if (await post('/api/settings', { mission: mission.value, business: business.value, monthlyGoal: goal.value, autoShiftEveryHours: Number(every.value), workdayHours: Number(hours.value), shiftGapMinutes: Number(gap.value), maxRunsPerDay: Number(runs.value), autoPost: autoPost.checked, autoPublish: autoPublish.checked, backupPost: backupPost.checked, autoPin: autoPin.checked, googleVerification: gsc.value, dailyShiftAt: at.value, publishRepo: repo.value.trim(), ...(ghToken.value.trim() ? { githubToken: ghToken.value.trim() } : {}) })) { $('dialog').close(); toast('Saved'); }
+      if (await post('/api/settings', { mission: mission.value, business: business.value, monthlyGoal: goal.value, autoShiftEveryHours: Number(every.value), workdayHours: Number(hours.value), shiftGapMinutes: Number(gap.value), maxRunsPerDay: Number(runs.value), autoPost: autoPost.checked, autoPublish: autoPublish.checked, backupPost: backupPost.checked, autoPin: autoPin.checked, googleVerification: gsc.value, dailyShiftAt: at.value, publishRepo: repo.value.trim(), ...(ghToken.value.trim() ? { githubToken: ghToken.value.trim() } : {}), ...(stripe.value.trim() ? { stripeKey: stripe.value.trim() } : {}) })) { $('dialog').close(); toast('Saved'); }
     } }, 'Save'));
 }
 

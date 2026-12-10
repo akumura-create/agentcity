@@ -38,12 +38,44 @@ test('a built page goes live on this computer and offers a one-tap publish', asy
   assert.equal(engine.snapshot().items.filter(i => i.action?.type === 'publish_site').length, 1, 'no duplicate cards');
 });
 
-test('a printable becomes a PDF and a listing task for the owner', async () => {
-  const { root, engine, workshop } = setup();
+test('a printable becomes a PDF and waits for checkout, with no card for the owner', async () => {
+  const { root, engine, workshop, store } = setup();
   await workshop.build(item({ make: 'printable', title: '2027 Planner' }));
   assert.ok(fs.existsSync(path.join(root, 'products', '2027-planner-abcd', '2027-planner-abcd.pdf')));
-  const card = engine.snapshot().items.find(i => i.action?.type === 'list_product');
-  assert.equal(card.action.url, 'https://app.gumroad.com/products/new');
+  assert.equal(engine.snapshot().items.filter(i => i.action?.type === 'list_product').length, 0);
+  assert.equal(store.state.built.find(b => b.key === 'product:2027-planner-abcd').sale, 'waiting');
+});
+
+test('with a Stripe key, a finished product goes on sale by itself: download page, product, price, link', async () => {
+  const stripeCalls = [];
+  const ok = body => ({ ok: true, status: 200, json: async () => body });
+  const fetchFn = async (url, o = {}) => {
+    if (url.startsWith('https://api.stripe.com')) {
+      stripeCalls.push([url.replace('https://api.stripe.com/v1', ''), o.body, o.headers['idempotency-key']]);
+      if (url.endsWith('/products')) return ok({ id: 'prod_1' });
+      if (url.endsWith('/prices')) return ok({ id: 'price_1' });
+      if (url.endsWith('/payment_links')) return ok({ id: 'plink_1', url: 'https://buy.stripe.com/abc' });
+    }
+    if (o.method === 'HEAD') return { ok: true };
+    if (url.endsWith('/repos/me/sites')) return ok({ default_branch: 'main' });
+    if (url.includes('/contents/') && (o.method ?? 'GET') === 'GET') return { ok: false, status: 404, json: async () => ({}) };
+    if (url.endsWith('/pages')) return ok({ html_url: 'https://me.github.io/sites/' });
+    return ok({});
+  };
+  const { root, store, workshop } = setup({ fetchFn });
+  Object.assign(store.config, { publishRepo: 'me/sites' });
+  fs.writeFileSync(path.join(store.dir, 'github-token.txt'), 'github_pat_x');
+  fs.writeFileSync(path.join(store.dir, 'stripe-key.txt'), 'rk_live_' + 'a'.repeat(30));
+  const body = '<!doctype html><html><head><title>Habit Grid</title><meta name="description" content="A 31-day habit grid."><meta name="price" content="12"></head><body>x</body></html>';
+  await workshop.build(item({ make: 'printable', body, title: 'Habit Grid' }));
+  const b = store.state.built.find(x => x.key === 'product:habit-grid-abcd');
+  assert.equal(b.listedUrl, 'https://buy.stripe.com/abc');
+  assert.equal(b.sale, 'on sale');
+  assert.deepEqual(stripeCalls.map(c => c[0]), ['/products', '/prices', '/payment_links']);
+  assert.match(stripeCalls[1][1], /unit_amount=1200/);
+  assert.match(decodeURIComponent(stripeCalls[2][1]), new RegExp(`after_completion\\[redirect\\]\\[url\\]=https://me\\.github\\.io/sites/dl/${b.dl}/`));
+  assert.ok(stripeCalls.every(c => /^agentcity-habit-grid-abcd-/.test(c[2])), 'a retry never makes a second product');
+  assert.match(fs.readFileSync(path.join(root, 'products', 'habit-grid-abcd', 'download.html'), 'utf8'), /noindex/);
 });
 
 test('publishing pushes the page to GitHub Pages only after the tap', async () => {
@@ -166,17 +198,11 @@ test('a token pasted in Settings is saved locally and releases waiting sites', a
   assert.ok(!JSON.stringify(engine.snapshot()).includes('github_pat_'));
 });
 
-test('a product card carries numbered steps with the text to paste', async () => {
-  const { engine, workshop, root } = setup();
+test('a product gets its cover art, price and listing notes', async () => {
+  const { workshop, root } = setup();
   const body = '<!doctype html><html><head><title>Habit Grid</title><meta name="description" content="A 31-day habit grid."><meta name="price" content="7"></head><body>x</body></html>';
   await workshop.build(item({ make: 'printable', body, title: 'Habit Grid' }));
-  const card = engine.snapshot().items.find(i => i.action?.type === 'list_product');
-  assert.equal(card.steps.length, 8);
-  for (const f of ['cover.png', 'thumbnail.png', 'icon.png']) assert.ok(fs.existsSync(path.join(root, 'products', 'habit-grid-abcd', f)), f);
-  assert.ok(card.steps.some(s => s.copy === path.join(root, 'products', 'habit-grid-abcd', 'cover.png')));
-  assert.deepEqual(card.steps.filter(s => s.copy).map(s => s.copy).slice(0, 3), ['Habit Grid', '7', 'A 31-day habit grid.']);
-  assert.equal(card.steps[4].folder, 'habit-grid-abcd');
-  assert.equal(card.steps[4].copy, path.join(root, 'products', 'habit-grid-abcd', 'habit-grid-abcd.pdf'));
+  for (const f of ['cover.png', 'thumbnail.png', 'icon.png', 'pin.png']) assert.ok(fs.existsSync(path.join(root, 'products', 'habit-grid-abcd', f)), f);
   assert.match(fs.readFileSync(path.join(root, 'products', 'habit-grid-abcd', 'listing.md'), 'utf8'), /Price: \$7/);
   assert.throws(() => workshop.openFolder('../etc'), /Bad name/);
 });

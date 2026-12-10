@@ -7,6 +7,7 @@ import { createStore, localDay } from './lib/store.js';
 import { createEngine } from './lib/engine.js';
 import { fetchSales, fetchProducts } from './lib/gumroad.js';
 import { youtubeViews } from './lib/outcomes.js';
+import { createStripe } from './lib/stripe.js';
 import { createVidiq } from './lib/vidiq.js';
 import { createWindsor } from './lib/windsor.js';
 import { createStudio } from './lib/video.js';
@@ -79,7 +80,7 @@ export function createApp({ dataDir, outbox, demo, run, vidiq, windsor, renderVi
     if (req.headers.origin && req.headers.origin !== `http://${host}`) return send(res, 403, { error: 'Forbidden' });
     const url = new URL(req.url, `http://${host}`);
     try {
-      if (req.method === 'GET' && url.pathname === '/api/state') return send(res, 200, { ...engine.snapshot(), publishReady: workshop.publishReady() });
+      if (req.method === 'GET' && url.pathname === '/api/state') return send(res, 200, { ...engine.snapshot(), publishReady: workshop.publishReady(), sellReady: workshop.sellReady() });
       if (req.method === 'GET' && url.pathname === '/api/posts') return send(res, 200, postsView());
       if (req.method === 'GET' && url.pathname === '/api/stream') {
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
@@ -107,7 +108,8 @@ export function createApp({ dataDir, outbox, demo, run, vidiq, windsor, renderVi
         if (url.pathname === '/api/revenue') { engine.addRevenue(b.amount, b.label); return send(res, 200, { ok: true }); }
         if (url.pathname === '/api/result') { engine.addResult(b.text); return send(res, 200, { ok: true }); }
         if (url.pathname === '/api/settings') {
-          const { githubToken, ...rest } = b;
+          const { githubToken, stripeKey, ...rest } = b;
+          if (stripeKey) workshop.saveStripeKey(stripeKey);
           engine.updateSettings(rest);
           if (githubToken) workshop.saveToken(githubToken); else workshop.publishWaiting();
           if (typeof rest.googleVerification === 'string') workshop.refreshHub().catch(e => console.error('Home page:', e.message));
@@ -177,6 +179,10 @@ export function createApp({ dataDir, outbox, demo, run, vidiq, windsor, renderVi
   // Sales sync is on once you put your Gumroad access token in data/gumroad-token.txt.
   let lastError = '';
   async function syncSales() {
+    if (!demo && workshop.sellReady()) {
+      const since = localDay().slice(0, 7) + '-01';
+      try { engine.setStripeSales(await createStripe(workshop.stripeKey(), fetchFn ?? fetch).sales(since), since); } catch (e) { console.error('Stripe:', e.message); }
+    }
     let token = '';
     try { token = fs.readFileSync(path.join(dataDir, 'gumroad-token.txt'), 'utf8').trim(); } catch { return; }
     if (!token) return;

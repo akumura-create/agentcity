@@ -89,3 +89,9 @@ When vidIQ cannot post (YouTube's 3 uploads a day are used, out of credits, or n
 - **Pinterest**: connect Pinterest in Windsor.ai, then Settings → Test backup. Every product and live page gets two pins (what it is, and the problem it solves), a few a day, on a board per venture, linking back with `utm_source=pinterest`.
 - Every video caption links to what its venture sells (`utm_source=shorts`).
 - Etsy is not automated: Etsy no longer gives new apps API access.
+
+## Selling with no hands (Stripe)
+
+Finished printables go on sale by themselves: the city makes a Stripe product, price and Payment Link, and sends buyers to a download page at a long random address on your GitHub Pages site (marked noindex). One-time setup: in Stripe, Developers → API keys → Create restricted key with write access to Products, Prices and Payment Links and read access to Checkout Sessions; paste it in Settings → Stripe key. Note: the sites repo is public, so someone digging through it could find the files.
+
+Fully automatic rule: drafts that would need your hands (money, logins, outreach, listings) are dropped and the agent learns not to make them. Set `"noManual": false` in data/config.json to get them as cards instead.
