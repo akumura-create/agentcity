@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createStore } from '../lib/store.js';
 import { createEngine } from '../lib/engine.js';
-import { createWorkshop, nextSlot } from '../lib/workshop.js';
+import { createWorkshop, nextSlot, nextPacificMidnight } from '../lib/workshop.js';
 import { createApp } from '../server.js';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'workshop-'));
@@ -219,31 +219,61 @@ test('a new site gets an icon built in', async () => {
   assert.match(fs.readFileSync(path.join(root, 'sites', 'tip-jar-abcd', 'index.html'), 'utf8'), /<link rel="icon" href="data:image\/png;base64,/);
 });
 
-test('when YouTube\'s daily upload limit is used, the post waits and goes again by itself', async () => {
-  const scheduled = [];
-  let full = true;
-  const schedule = p => {
-    scheduled.push({ ...p, at: new Date(p.at).toISOString(), state: full ? 'problem' : 'scheduled',
-      note: full ? "May or may not be scheduled, so check vidIQ first. Nothing was published: today's 3 YouTube uploads through vidIQ are used. The count resets at midnight Pacific Time (2030-01-01T08:00:00.000Z)." : '' });
-    return { job: Promise.resolve() };
+test('YouTube\'s daily limit only holds back YouTube: Instagram goes now, YouTube later, 3 a day, oldest first', async () => {
+  const root = tmp(), store = createStore(path.join(root, 'data'));
+  Object.assign(store.config, { autoPost: true });
+  let workshop, clock = Date.parse('2030-01-01T20:00:00Z'), full = true; // noon Pacific, today's uploads used
+  const engine = createEngine({ store, demo: false, outbox: path.join(root, 'outbox'), run: async () => '', onAction: item => workshop.run(item) });
+  const list = [], tries = [];
+  const posts = {
+    snapshot: () => ({ posts: list, accounts: [{ platform: 'YOUTUBE' }, { platform: 'INSTAGRAM' }] }),
+    schedule: p => {
+      const refused = full && p.only.includes('YOUTUBE');
+      tries.push({ video: p.video, only: p.only });
+      list.push({ video: p.video, at: p.at, state: refused ? 'problem' : 'scheduled',
+        note: refused ? "May or may not be scheduled, so check vidIQ first. Nothing was published: today's 3 YouTube uploads through vidIQ are used. The count resets at midnight Pacific Time (2030-01-02T08:00:00.000Z)." : '' });
+      return { job: Promise.resolve() };
+    },
   };
-  const { engine, workshop, store } = setup({ auto: true, scheduled, schedule });
+  workshop = createWorkshop({ engine, store, root, posts, now: () => clock });
+  const drain = async () => { for (let n = 0; n < 20; n++) { await new Promise(r => setTimeout(r, 5)); if (!workshop.postNext(clock) && !store.state.items.some(i => i.status === 'running')) return; } };
+  for (const v of ['a', 'b', 'c', 'd']) workshop.video({ name: `${v}.mp4`, title: v.toUpperCase(), caption: 'c' });
+  await drain();
+  const cards = () => store.state.items.filter(i => i.action?.type === 'schedule_post');
+  assert.deepEqual(tries.map(t => `${t.video} ${t.only}`), ['a.mp4 YOUTUBE,INSTAGRAM', 'a.mp4 INSTAGRAM', 'b.mp4 INSTAGRAM', 'c.mp4 INSTAGRAM', 'd.mp4 INSTAGRAM'],
+    'once the limit is known, the others go straight to Instagram');
+  assert.ok(cards().every(c => c.status === 'waiting' && c.action.done.join() === 'INSTAGRAM'));
+  assert.match(cards()[0].result, /^On Instagram\. YouTube goes out .+ \(daily limit of 3\)\.$/);
+  assert.deepEqual(cards().map(c => new Date(c.retryAt).toISOString()),
+    ['2030-01-02T08:05:00.000Z', '2030-01-02T08:20:00.000Z', '2030-01-02T08:35:00.000Z', '2030-01-03T08:05:00.000Z'], 'at most 3 a day, oldest first');
+  // After the reset, the retries post only YouTube; Instagram is never posted twice.
+  full = false; tries.length = 0; clock = Date.parse('2030-01-02T09:00:00Z');
+  await drain();
+  assert.deepEqual(tries.map(t => `${t.video} ${t.only}`), ['a.mp4 YOUTUBE', 'b.mp4 YOUTUBE', 'c.mp4 YOUTUBE']);
+  assert.deepEqual(cards().map(c => c.status), ['approved', 'approved', 'approved', 'waiting']);
+  clock = Date.parse('2030-01-03T09:00:00Z');
+  await drain();
+  assert.deepEqual(tries.at(-1), { video: 'd.mp4', only: ['YOUTUBE'] });
+  assert.equal(cards()[3].status, 'approved');
+});
+
+test('YouTube\'s limit with no Instagram account just waits for the next Pacific day', async () => {
+  const scheduled = [];
+  const schedule = p => { scheduled.push({ video: p.video, state: 'problem', note: "Nothing was published: today's 3 YouTube uploads through vidIQ are used. The count resets at midnight Pacific Time." }); return { job: Promise.resolve() }; };
+  const { workshop, store } = setup({ auto: true, scheduled, schedule });
   workshop.video({ name: 'a.mp4', title: 'A', caption: 'c' });
-  workshop.video({ name: 'b.mp4', title: 'B', caption: 'c' });
   await new Promise(r => setTimeout(r, 20));
-  let cards = store.state.items.filter(i => i.action?.type === 'schedule_post');
-  assert.equal(scheduled.length, 1, 'one at a time');
-  assert.equal(cards[0].status, 'waiting');
-  assert.equal(cards[0].retryAt, Date.parse('2030-01-01T08:05:00.000Z'));
-  assert.ok(cards.every(c => c.status !== 'failed'));
-  workshop.postNext(); await new Promise(r => setTimeout(r, 20));
-  assert.equal(scheduled.length, 2, 'b goes while a waits');
-  full = false;
-  workshop.postNext(Date.parse('2030-01-01T09:00:00Z')); await new Promise(r => setTimeout(r, 20));
-  workshop.postNext(Date.parse('2030-01-01T09:00:00Z')); await new Promise(r => setTimeout(r, 20));
-  cards = store.state.items.filter(i => i.action?.type === 'schedule_post');
-  assert.deepEqual(cards.map(c => c.status), ['approved', 'approved']);
-  assert.ok(engine.snapshot());
+  const card = store.state.items.find(i => i.action?.type === 'schedule_post');
+  assert.equal(card.status, 'waiting');
+  assert.equal(card.retryAt, nextPacificMidnight(Date.now()) + 5 * 60000);
+  assert.match(card.result, /^YouTube goes out .+ \(daily limit of 3\)\.$/);
+});
+
+test('Pacific midnight follows daylight saving', () => {
+  assert.equal(new Date(nextPacificMidnight(Date.parse('2030-01-01T20:00:00Z'))).toISOString(), '2030-01-02T08:00:00.000Z');
+  assert.equal(new Date(nextPacificMidnight(Date.parse('2030-07-01T20:00:00Z'))).toISOString(), '2030-07-02T07:00:00.000Z');
+  assert.equal(new Date(nextPacificMidnight(Date.parse('2030-03-09T20:00:00Z'))).toISOString(), '2030-03-10T08:00:00.000Z');
+  assert.equal(new Date(nextPacificMidnight(Date.parse('2030-03-10T20:00:00Z'))).toISOString(), '2030-03-11T07:00:00.000Z');
 });
 
 test('when vidIQ cannot post, Windsor.ai puts it on Instagram and YouTube waits in line', async () => {
