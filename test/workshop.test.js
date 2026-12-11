@@ -51,6 +51,7 @@ test('with a Stripe key, a finished product goes on sale by itself: download pag
   const ok = body => ({ ok: true, status: 200, json: async () => body });
   const fetchFn = async (url, o = {}) => {
     if (url.startsWith('https://api.stripe.com')) {
+      if (o.method === 'GET') return ok({ data: [] }); // no product from an earlier try
       stripeCalls.push([url.replace('https://api.stripe.com/v1', ''), o.body, o.headers['idempotency-key']]);
       if (url.endsWith('/products')) return ok({ id: 'prod_1' });
       if (url.endsWith('/prices')) return ok({ id: 'price_1' });
@@ -73,6 +74,7 @@ test('with a Stripe key, a finished product goes on sale by itself: download pag
   assert.equal(b.sale, 'on sale');
   assert.deepEqual(stripeCalls.map(c => c[0]), ['/products', '/prices', '/payment_links']);
   assert.match(stripeCalls[1][1], /unit_amount=1200/);
+  assert.match(stripeCalls[0][1], /tax_code=txcd_10503000/); // Managed Payments needs a digital-goods tax code
   assert.match(decodeURIComponent(stripeCalls[2][1]), new RegExp(`after_completion\\[redirect\\]\\[url\\]=https://me\\.github\\.io/sites/dl/${b.dl}/`));
   assert.ok(stripeCalls.every(c => /^agentcity-habit-grid-abcd-/.test(c[2])), 'a retry never makes a second product');
   assert.match(fs.readFileSync(path.join(root, 'products', 'habit-grid-abcd', 'download.html'), 'utf8'), /noindex/);
@@ -403,4 +405,22 @@ test('Pinterest: each live page gets pins a few a day, on a board per venture, l
   assert.match(pins[0].link, /utm_source=pinterest/);
   workshop.queuePins();
   assert.equal(store.state.pins.length, 4, 'nothing is pinned twice');
+});
+
+test('a Stripe product from an earlier failed try gets its tax code and keeps its price, no duplicate', async () => {
+  const { createStripe } = await import('../lib/stripe.js');
+  const posts = [];
+  const fetchFn = async (url, o) => {
+    const ok = b => ({ ok: true, status: 200, json: async () => b });
+    if (o.method === 'GET' && url.includes('/products/search')) return ok({ data: [{ id: 'prod_old', tax_code: null }] });
+    if (o.method === 'GET' && url.includes('/prices?product=prod_old')) return ok({ data: [{ id: 'price_old', unit_amount: 1200, currency: 'usd' }] });
+    posts.push([url.replace('https://api.stripe.com/v1', ''), o.body]);
+    if (url.endsWith('/products/prod_old')) return ok({ id: 'prod_old', tax_code: 'txcd_10503000' });
+    if (url.endsWith('/payment_links')) return ok({ id: 'plink', url: 'https://buy.stripe.com/x' });
+    return ok({});
+  };
+  const r = await createStripe('rk_live_' + 'a'.repeat(30), fetchFn).sell({ slug: 's', title: 'T', price: 12, downloadUrl: 'https://x/dl/' });
+  assert.deepEqual(posts.map(p => p[0]), ['/products/prod_old', '/payment_links']);
+  assert.match(posts[0][1], /tax_code=txcd_10503000/);
+  assert.equal(r.priceId, 'price_old');
 });
