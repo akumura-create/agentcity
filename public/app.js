@@ -487,6 +487,7 @@ function showSettings() {
   const [autoPin, pinRow] = check(`Pin every product and page to Pinterest (up to ${c.pinsPerDay ?? 5} a day, needs Pinterest connected in Windsor.ai)`, c.autoPin);
   const [keepAwake, awakeRow] = check('Keep this PC awake during the workday', c.keepAwake !== false);
   const orKey = el('input', { type: 'password', autocomplete: 'off', placeholder: S.openrouterReady ? 'Saved. Paste a new one to replace it.' : 'Paste your OpenRouter key (sk-or-...)', maxLength: 300 });
+  const [orFree, orFreeRow] = check('Only use free OpenRouter models (no credits needed, about 50 runs a day)', c.openrouterFree !== false);
   const orFast = el('input', { placeholder: 'Automatic (a fast, cheap model)', value: c.openrouterFast ?? '', maxLength: 80 });
   const orSmart = el('input', { placeholder: 'Automatic (a stronger model for building)', value: c.openrouterSmart ?? '', maxLength: 80 });
   const stripe = el('input', { type: 'password', autocomplete: 'off', placeholder: S.sellReady ? 'Saved. Paste a new one to replace it.' : 'Paste the restricted key (rk_live_...)', maxLength: 300 });
@@ -506,7 +507,8 @@ function showSettings() {
     field('Publish sites to this GitHub repo (owner/name)', repo),
     field('GitHub token for publishing', ghToken),
     field('OpenRouter key (pick OpenRouter in the top bar to stop using Claude)', orKey),
-    el('p', { className: 'muted small' }, S.openrouterReady ? `Saved. ${c.aiProvider === 'openrouter' ? 'The team uses OpenRouter now.' : 'Switch AI to OpenRouter in the top bar to use it.'} OpenRouter charges per use from your credits.` : 'Get a key at openrouter.ai/keys and add a few dollars of credit at openrouter.ai/credits.'),
+    el('p', { className: 'muted small' }, S.openrouterReady ? `Saved. ${c.aiProvider === 'openrouter' ? 'The team uses OpenRouter now.' : 'Switch AI to OpenRouter in the top bar to use it.'} With free models nothing is charged.` : 'Get a key at openrouter.ai/keys and add a few dollars of credit at openrouter.ai/credits.'),
+    orFreeRow,
     field('OpenRouter model for quick work (optional, e.g. deepseek/deepseek-chat)', orFast),
     field('OpenRouter model for building pages and products (optional)', orSmart),
     field('Stripe key for selling (products go on sale by themselves)', stripe),
@@ -516,7 +518,7 @@ function showSettings() {
     el('div', { className: 'row' }, el('p', { className: 'muted small grow' }, `Agent runs today: ${S.runsToday} of ${c.maxRunsPerDay}. Each run uses your Claude plan. The count resets at midnight. A workday that runs out waits for midnight, then carries on.`),
       el('button', { onclick: async () => { if (await post('/api/runs/reset')) { toast('Runs reset. The team carries on.'); $('dialog').close(); } } }, "Reset today's runs")),
     el('button', { className: 'primary big', onclick: async () => {
-      if (await post('/api/settings', { mission: mission.value, business: business.value, monthlyGoal: goal.value, autoShiftEveryHours: Number(every.value), workdayHours: Number(hours.value), shiftGapMinutes: Number(gap.value), maxRunsPerDay: Number(runs.value), autoPost: autoPost.checked, autoPublish: autoPublish.checked, backupPost: backupPost.checked, autoPin: autoPin.checked, keepAwake: keepAwake.checked, googleVerification: gsc.value, openrouterFast: orFast.value, openrouterSmart: orSmart.value, ...(orKey.value.trim() ? { openrouterKey: orKey.value.trim() } : {}), dailyShiftAt: at.value, publishRepo: repo.value.trim(), ...(ghToken.value.trim() ? { githubToken: ghToken.value.trim() } : {}), ...(stripe.value.trim() ? { stripeKey: stripe.value.trim() } : {}) })) { $('dialog').close(); toast('Saved'); }
+      if (await post('/api/settings', { mission: mission.value, business: business.value, monthlyGoal: goal.value, autoShiftEveryHours: Number(every.value), workdayHours: Number(hours.value), shiftGapMinutes: Number(gap.value), maxRunsPerDay: Number(runs.value), autoPost: autoPost.checked, autoPublish: autoPublish.checked, backupPost: backupPost.checked, autoPin: autoPin.checked, keepAwake: keepAwake.checked, googleVerification: gsc.value, openrouterFree: orFree.checked, openrouterFast: orFast.value, openrouterSmart: orSmart.value, ...(orKey.value.trim() ? { openrouterKey: orKey.value.trim() } : {}), dailyShiftAt: at.value, publishRepo: repo.value.trim(), ...(ghToken.value.trim() ? { githubToken: ghToken.value.trim() } : {}), ...(stripe.value.trim() ? { stripeKey: stripe.value.trim() } : {}) })) { $('dialog').close(); toast('Saved'); }
     } }, 'Save'));
 }
 

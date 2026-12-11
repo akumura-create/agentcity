@@ -17,6 +17,19 @@ test('picks the newest matching OpenRouter model, skipping free and preview ones
   assert.equal(pickModel(MODELS, 'smart'), 'google/gemini-2.5-pro');
 });
 
+test('free models are the default: no credits, no paid web search', async () => {
+  const models = [...MODELS, { id: 'meta-llama/llama-3.3-70b-instruct:free', created: 4, context_length: 131072 }, { id: 'qwen/qwen3-235b-a22b:free', created: 6, context_length: 131072 }];
+  assert.equal(pickModel(models, 'fast', true), 'deepseek/deepseek-chat-v3.1:free');
+  assert.equal(pickModel(models, 'smart', true), 'deepseek/deepseek-chat-v3.1:free');
+  assert.equal(pickModel(models.filter(m => !m.id.startsWith('deepseek')), 'smart', true), 'qwen/qwen3-235b-a22b:free');
+  const sent = [];
+  const fetchFn = async (url, o) => url.endsWith('/models') ? ok({ data: models }) : (sent.push(JSON.parse(o.body)), ok({ choices: [{ message: { content: 'hi' } }] }));
+  const run = createOpenRouterRunner({ key: () => 'sk-or-v1-' + 'x'.repeat(30), config: {}, fetchFn });
+  await run({ system: 's', prompt: 'p', model: 'haiku', tools: ['WebSearch'] });
+  assert.ok(sent[0].model.endsWith(':free'));
+  assert.equal(sent[0].plugins, undefined);
+});
+
 test('agents run through OpenRouter: model by tier, web search for researchers, plain errors', async () => {
   const sent = [];
   let status = 200;
@@ -27,7 +40,7 @@ test('agents run through OpenRouter: model by tier, web search for researchers, 
     if (status !== 200) return { ok: false, status, json: async () => ({ error: { message: 'nope' } }) };
     return ok({ choices: [{ message: { content: 'hello' } }] });
   };
-  const run = createOpenRouterRunner({ key: () => 'sk-or-v1-' + 'x'.repeat(30), config: {}, fetchFn, wait: async () => {} });
+  const run = createOpenRouterRunner({ key: () => 'sk-or-v1-' + 'x'.repeat(30), config: { openrouterFree: false }, fetchFn, wait: async () => {} });
   assert.equal(await run({ system: 's', prompt: 'p', model: 'haiku', tools: ['WebSearch'] }), 'hello');
   assert.equal(sent[0].model, 'deepseek/deepseek-chat-v3.1');
   assert.deepEqual(sent[0].plugins, [{ id: 'web', max_results: 5 }]);
