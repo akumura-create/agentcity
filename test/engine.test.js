@@ -276,7 +276,7 @@ test("hitting the Claude plan's limit pauses the shift instead of failing every 
   const { engine, store } = setup(async ({ prompt }) => {
     if (prompt.includes('"assignments"')) return JSON.stringify({ headline: 'h', assignments: ['scout', 'maple', 'echo', 'quill'].map(agent => ({ agent, task: 't' })) });
     n++;
-    throw new Error("You've hit your 5-hour limit · resets 3:30pm");
+    throw new Error("You've hit your 5-hour limit"); // no reset time: rest 30 minutes
   }, false, true);
   store.config.maxRunsPerDay = 60;
   engine.startDay();

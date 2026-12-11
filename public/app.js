@@ -477,6 +477,7 @@ function showSettings() {
   const [autoPost, postRow] = check('Post finished videos by itself (one a day, 6 PM)', c.autoPost);
   const [autoPublish, pubRow] = check('Publish finished sites to the web by itself', c.autoPublish);
   const [autoPin, pinRow] = check(`Pin every product and page to Pinterest (up to ${c.pinsPerDay ?? 5} a day, needs Pinterest connected in Windsor.ai)`, c.autoPin);
+  const [keepAwake, awakeRow] = check('Keep this PC awake during the workday', c.keepAwake !== false);
   const stripe = el('input', { type: 'password', autocomplete: 'off', placeholder: S.sellReady ? 'Saved. Paste a new one to replace it.' : 'Paste the restricted key (rk_live_...)', maxLength: 300 });
   const gsc = el('input', { placeholder: 'Paste the HTML tag or code from Google Search Console', value: c.googleVerification ?? '', maxLength: 300 });
   const [backupPost, backupRow] = check('If vidIQ cannot post, post through Windsor.ai instead (Instagram, YouTube)', c.backupPost);
@@ -488,7 +489,7 @@ function showSettings() {
     field('A workday lasts', hours),
     field('During a workday, start a shift', gap),
     field('Agent runs per day (each shift uses about 5, each video 1)', runs),
-    postRow, pubRow, pinRow, backupRow, el('div', { className: 'row' }, el('span', { className: 'grow' }, backupNote), testBackup),
+    postRow, pubRow, pinRow, awakeRow, backupRow, el('div', { className: 'row' }, el('span', { className: 'grow' }, backupNote), testBackup),
     field('Between workdays, autopilot shifts (while the app is open)', every),
     field('Also run a shift every day at (empty = off)', at),
     field('Publish sites to this GitHub repo (owner/name)', repo),
@@ -500,7 +501,7 @@ function showSettings() {
     el('div', { className: 'row' }, el('p', { className: 'muted small grow' }, `Agent runs today: ${S.runsToday} of ${c.maxRunsPerDay}. Each run uses your Claude plan. The count resets at midnight. A workday that runs out waits for midnight, then carries on.`),
       el('button', { onclick: async () => { if (await post('/api/runs/reset')) { toast('Runs reset. The team carries on.'); $('dialog').close(); } } }, "Reset today's runs")),
     el('button', { className: 'primary big', onclick: async () => {
-      if (await post('/api/settings', { mission: mission.value, business: business.value, monthlyGoal: goal.value, autoShiftEveryHours: Number(every.value), workdayHours: Number(hours.value), shiftGapMinutes: Number(gap.value), maxRunsPerDay: Number(runs.value), autoPost: autoPost.checked, autoPublish: autoPublish.checked, backupPost: backupPost.checked, autoPin: autoPin.checked, googleVerification: gsc.value, dailyShiftAt: at.value, publishRepo: repo.value.trim(), ...(ghToken.value.trim() ? { githubToken: ghToken.value.trim() } : {}), ...(stripe.value.trim() ? { stripeKey: stripe.value.trim() } : {}) })) { $('dialog').close(); toast('Saved'); }
+      if (await post('/api/settings', { mission: mission.value, business: business.value, monthlyGoal: goal.value, autoShiftEveryHours: Number(every.value), workdayHours: Number(hours.value), shiftGapMinutes: Number(gap.value), maxRunsPerDay: Number(runs.value), autoPost: autoPost.checked, autoPublish: autoPublish.checked, backupPost: backupPost.checked, autoPin: autoPin.checked, keepAwake: keepAwake.checked, googleVerification: gsc.value, dailyShiftAt: at.value, publishRepo: repo.value.trim(), ...(ghToken.value.trim() ? { githubToken: ghToken.value.trim() } : {}), ...(stripe.value.trim() ? { stripeKey: stripe.value.trim() } : {}) })) { $('dialog').close(); toast('Saved'); }
     } }, 'Save'));
 }
 
