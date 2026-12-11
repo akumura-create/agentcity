@@ -13,6 +13,7 @@ import { createWindsor } from './lib/windsor.js';
 import { createStudio } from './lib/video.js';
 import { createPosts } from './lib/posts.js';
 import { createWorkshop } from './lib/workshop.js';
+import { createAwake } from './lib/awake.js';
 import { claudeAvailable, createClaudeRunner, createDemoRunner } from './lib/runner.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -20,13 +21,17 @@ const PUBLIC = path.join(ROOT, 'public');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
 const FILE_TYPES = { ...TYPES, '.pdf': 'application/pdf', '.md': 'text/plain; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json' };
 
-export function createApp({ dataDir, outbox, demo, run, vidiq, windsor, renderVideo, pdf, fetchFn, root = ROOT, siteDir = path.join(ROOT, '..', 'fresh-start', 'site'), videoDir = path.join(ROOT, '..', 'fresh-start', 'videos') }) {
+export function createApp({ dataDir, outbox, demo, run, awake, vidiq, windsor, renderVideo, pdf, fetchFn, root = ROOT, siteDir = path.join(ROOT, '..', 'fresh-start', 'site'), videoDir = path.join(ROOT, '..', 'fresh-start', 'videos') }) {
   const store = createStore(dataDir);
   const clients = new Set();
-  const push = () => { for (const res of clients) res.write('data: changed\n\n'); };
+  // Keep the PC awake (Windows only) while a workday or autopilot shifts are on; off in demo.
+  awake ??= createAwake({ enabled: !demo, onChange: on => console.log(on ? 'Keeping this PC awake while the team works.' : 'This PC may sleep again.') });
+  let engine;
+  const keepAwake = () => { if (engine) awake.set(engine.wantsAwake()); };
+  const push = () => { keepAwake(); for (const res of clients) res.write('data: changed\n\n'); };
   let studio, workshop;
   const isVideoAgent = item => /video/i.test(store.config.agents.find(a => a.id === item.agentId)?.role ?? '');
-  const engine = createEngine({
+  engine = createEngine({
     store, outbox, demo, onChange: push,
     // Scripts filed by autopilot become videos straight away. Making a video only writes a file.
     onApproved: item => {
@@ -160,6 +165,7 @@ export function createApp({ dataDir, outbox, demo, run, vidiq, windsor, renderVi
   });
 
   function work() {
+    keepAwake();
     if (engine.workdayDue()) {
       engine.workdayTry(); // one attempt per gap, even if it fails
       engine.runShift().catch(e => console.error('Workday shift:', e.message));
@@ -224,7 +230,8 @@ export function createApp({ dataDir, outbox, demo, run, vidiq, windsor, renderVi
   if (!demo) server.on('listening', () => setTimeout(() => checkOutcomes().catch(() => {}), 20000).unref());
   // Cards held for steps the city now does by itself are taken over by autopilot.
   if (!demo) server.on('listening', () => setTimeout(() => { try { engine.releaseHeld(); } catch (e) { console.error('Release:', e.message); } }, 5000).unref());
-  server.on('close', () => { clearInterval(tick); clearInterval(sales); clearInterval(outcomes); });
+  if (!demo) server.on('listening', keepAwake);
+  server.on('close', () => { awake.stop(); clearInterval(tick); clearInterval(sales); clearInterval(outcomes); });
 
   return { server, engine, store, workshop };
 }
@@ -244,4 +251,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   };
   server.on('error', e => { if (e.code === 'EADDRINUSE') openBrowser(); console.error(e.code === 'EADDRINUSE' ? `Port ${port} is already in use. Is Agent City already open?` : e.message); process.exit(1); });
   server.listen(port, '127.0.0.1', () => { console.log(`Agent City${demo ? ' (demo)' : ''} on ${url}`); openBrowser(); });
+  // Ctrl+C: exit normally, so the keep-awake helper is stopped too.
+  for (const sig of ['SIGINT', 'SIGTERM', 'SIGBREAK']) process.on(sig, () => process.exit(0));
 }
