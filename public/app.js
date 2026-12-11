@@ -354,6 +354,14 @@ function render() {
   const pilot = $('pilot');
   pilot.className = `chip${S.config.autopilot ? ' on' : ''}`;
   pilot.replaceChildren(...(S.config.autopilot ? [el('span', { className: 'live' }), 'Autopilot'] : ['Manual']));
+  const aiPick = $('aiPick');
+  if (document.activeElement !== aiPick) aiPick.value = S.config.aiProvider ?? 'claude';
+  aiPick.onchange = async () => {
+    const v = aiPick.value;
+    if (v === 'openrouter' && !S.openrouterReady) { aiPick.value = 'claude'; toast('Add an OpenRouter key in Settings first (get one at openrouter.ai/keys)'); showSettings(); return; }
+    if (await post('/api/settings', { aiProvider: v })) toast(v === 'openrouter' ? 'Agents now use OpenRouter: no Claude usage' : 'Agents now use Claude');
+    else aiPick.value = S.config.aiProvider ?? 'claude';
+  };
   $('subtitle').textContent = S.shift ? 'The team is on shift' : S.workday ? (S.workday.until ? `Working until ${when(S.workday.until)}` : 'Working until you press Stop') : `${S.stats.done} pieces of work done · ${S.ventures.filter(v => v.status !== 'dropped').length} ventures`;
   const n = pending().length;
   $('count').hidden = !n;
@@ -478,6 +486,9 @@ function showSettings() {
   const [autoPublish, pubRow] = check('Publish finished sites to the web by itself', c.autoPublish);
   const [autoPin, pinRow] = check(`Pin every product and page to Pinterest (up to ${c.pinsPerDay ?? 5} a day, needs Pinterest connected in Windsor.ai)`, c.autoPin);
   const [keepAwake, awakeRow] = check('Keep this PC awake during the workday', c.keepAwake !== false);
+  const orKey = el('input', { type: 'password', autocomplete: 'off', placeholder: S.openrouterReady ? 'Saved. Paste a new one to replace it.' : 'Paste your OpenRouter key (sk-or-...)', maxLength: 300 });
+  const orFast = el('input', { placeholder: 'Automatic (a fast, cheap model)', value: c.openrouterFast ?? '', maxLength: 80 });
+  const orSmart = el('input', { placeholder: 'Automatic (a stronger model for building)', value: c.openrouterSmart ?? '', maxLength: 80 });
   const stripe = el('input', { type: 'password', autocomplete: 'off', placeholder: S.sellReady ? 'Saved. Paste a new one to replace it.' : 'Paste the restricted key (rk_live_...)', maxLength: 300 });
   const gsc = el('input', { placeholder: 'Paste the HTML tag or code from Google Search Console', value: c.googleVerification ?? '', maxLength: 300 });
   const [backupPost, backupRow] = check('If vidIQ cannot post, post through Windsor.ai instead (Instagram, YouTube)', c.backupPost);
@@ -494,6 +505,10 @@ function showSettings() {
     field('Also run a shift every day at (empty = off)', at),
     field('Publish sites to this GitHub repo (owner/name)', repo),
     field('GitHub token for publishing', ghToken),
+    field('OpenRouter key (pick OpenRouter in the top bar to stop using Claude)', orKey),
+    el('p', { className: 'muted small' }, S.openrouterReady ? `Saved. ${c.aiProvider === 'openrouter' ? 'The team uses OpenRouter now.' : 'Switch AI to OpenRouter in the top bar to use it.'} OpenRouter charges per use from your credits.` : 'Get a key at openrouter.ai/keys and add a few dollars of credit at openrouter.ai/credits.'),
+    field('OpenRouter model for quick work (optional, e.g. deepseek/deepseek-chat)', orFast),
+    field('OpenRouter model for building pages and products (optional)', orSmart),
     field('Stripe key for selling (products go on sale by themselves)', stripe),
     el('p', { className: 'muted small' }, S.sellReady ? 'Checkout is set up. New products go on sale by themselves.' : 'Not set up: finished products wait until a Stripe key is added (see README).'),
     field('Google Search Console verification (optional)', gsc),
@@ -501,7 +516,7 @@ function showSettings() {
     el('div', { className: 'row' }, el('p', { className: 'muted small grow' }, `Agent runs today: ${S.runsToday} of ${c.maxRunsPerDay}. Each run uses your Claude plan. The count resets at midnight. A workday that runs out waits for midnight, then carries on.`),
       el('button', { onclick: async () => { if (await post('/api/runs/reset')) { toast('Runs reset. The team carries on.'); $('dialog').close(); } } }, "Reset today's runs")),
     el('button', { className: 'primary big', onclick: async () => {
-      if (await post('/api/settings', { mission: mission.value, business: business.value, monthlyGoal: goal.value, autoShiftEveryHours: Number(every.value), workdayHours: Number(hours.value), shiftGapMinutes: Number(gap.value), maxRunsPerDay: Number(runs.value), autoPost: autoPost.checked, autoPublish: autoPublish.checked, backupPost: backupPost.checked, autoPin: autoPin.checked, keepAwake: keepAwake.checked, googleVerification: gsc.value, dailyShiftAt: at.value, publishRepo: repo.value.trim(), ...(ghToken.value.trim() ? { githubToken: ghToken.value.trim() } : {}), ...(stripe.value.trim() ? { stripeKey: stripe.value.trim() } : {}) })) { $('dialog').close(); toast('Saved'); }
+      if (await post('/api/settings', { mission: mission.value, business: business.value, monthlyGoal: goal.value, autoShiftEveryHours: Number(every.value), workdayHours: Number(hours.value), shiftGapMinutes: Number(gap.value), maxRunsPerDay: Number(runs.value), autoPost: autoPost.checked, autoPublish: autoPublish.checked, backupPost: backupPost.checked, autoPin: autoPin.checked, keepAwake: keepAwake.checked, googleVerification: gsc.value, openrouterFast: orFast.value, openrouterSmart: orSmart.value, ...(orKey.value.trim() ? { openrouterKey: orKey.value.trim() } : {}), dailyShiftAt: at.value, publishRepo: repo.value.trim(), ...(ghToken.value.trim() ? { githubToken: ghToken.value.trim() } : {}), ...(stripe.value.trim() ? { stripeKey: stripe.value.trim() } : {}) })) { $('dialog').close(); toast('Saved'); }
     } }, 'Save'));
 }
 

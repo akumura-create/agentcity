@@ -15,6 +15,7 @@ import { createPosts } from './lib/posts.js';
 import { createWorkshop } from './lib/workshop.js';
 import { createAwake } from './lib/awake.js';
 import { claudeAvailable, createClaudeRunner, createDemoRunner } from './lib/runner.js';
+import { createOpenRouterRunner, OPENROUTER_KEY } from './lib/openrouter.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(ROOT, 'public');
@@ -23,6 +24,8 @@ const FILE_TYPES = { ...TYPES, '.pdf': 'application/pdf', '.md': 'text/plain; ch
 
 export function createApp({ dataDir, outbox, demo, run, awake, vidiq, windsor, renderVideo, pdf, fetchFn, root = ROOT, siteDir = path.join(ROOT, '..', 'fresh-start', 'site'), videoDir = path.join(ROOT, '..', 'fresh-start', 'videos') }) {
   const store = createStore(dataDir);
+  const orFile = path.join(dataDir, 'openrouter-key.txt');
+  const openrouterKey = () => { try { return fs.readFileSync(orFile, 'utf8').trim(); } catch { return ''; } };
   const clients = new Set();
   // Keep the PC awake (Windows only) while a workday or autopilot shifts are on; off in demo.
   awake ??= createAwake({ enabled: !demo, onChange: on => console.log(on ? 'Keeping this PC awake while the team works.' : 'This PC may sleep again.') });
@@ -39,7 +42,12 @@ export function createApp({ dataDir, outbox, demo, run, awake, vidiq, windsor, r
       else workshop?.build(item).catch(e => console.error('Workshop:', e.message));
     },
     onAction: item => workshop.run(item),
-    run: run ?? (demo ? createDemoRunner() : createClaudeRunner(path.join(dataDir, 'sandbox'))),
+    run: run ?? (demo ? createDemoRunner() : (() => {
+      // Claude or OpenRouter, picked in the top bar; read on every call so a switch applies to the next agent run.
+      const claude = createClaudeRunner(path.join(dataDir, 'sandbox'));
+      const viaOpenRouter = createOpenRouterRunner({ key: openrouterKey, config: store.config, ...(fetchFn ? { fetchFn } : {}) });
+      return opts => (store.config.aiProvider === 'openrouter' ? viaOpenRouter : claude)(opts);
+    })()),
   });
 
   const posts = createPosts({
@@ -85,7 +93,7 @@ export function createApp({ dataDir, outbox, demo, run, awake, vidiq, windsor, r
     if (req.headers.origin && req.headers.origin !== `http://${host}`) return send(res, 403, { error: 'Forbidden' });
     const url = new URL(req.url, `http://${host}`);
     try {
-      if (req.method === 'GET' && url.pathname === '/api/state') return send(res, 200, { ...engine.snapshot(), publishReady: workshop.publishReady(), sellReady: workshop.sellReady() });
+      if (req.method === 'GET' && url.pathname === '/api/state') return send(res, 200, { ...engine.snapshot(), publishReady: workshop.publishReady(), sellReady: workshop.sellReady(), openrouterReady: !!openrouterKey() });
       if (req.method === 'GET' && url.pathname === '/api/posts') return send(res, 200, postsView());
       if (req.method === 'GET' && url.pathname === '/api/stream') {
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
@@ -113,8 +121,13 @@ export function createApp({ dataDir, outbox, demo, run, awake, vidiq, windsor, r
         if (url.pathname === '/api/revenue') { engine.addRevenue(b.amount, b.label); return send(res, 200, { ok: true }); }
         if (url.pathname === '/api/result') { engine.addResult(b.text); return send(res, 200, { ok: true }); }
         if (url.pathname === '/api/settings') {
-          const { githubToken, stripeKey, ...rest } = b;
+          const { githubToken, stripeKey, openrouterKey: orKey, ...rest } = b;
           if (stripeKey) workshop.saveStripeKey(stripeKey);
+          if (orKey) {
+            if (!OPENROUTER_KEY.test(String(orKey).trim())) return send(res, 400, { error: 'That does not look like an OpenRouter key (it starts with sk-or-)' });
+            fs.writeFileSync(orFile, String(orKey).trim(), { mode: 0o600 });
+          }
+          if (rest.aiProvider === 'openrouter' && !openrouterKey()) return send(res, 400, { error: 'Add an OpenRouter key first: get one at openrouter.ai/keys, then paste it in Settings.' });
           engine.updateSettings(rest);
           if (githubToken) workshop.saveToken(githubToken); else workshop.publishWaiting();
           if (typeof rest.googleVerification === 'string') workshop.refreshHub().catch(e => console.error('Home page:', e.message));
