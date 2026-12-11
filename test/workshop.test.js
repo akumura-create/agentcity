@@ -11,7 +11,7 @@ import { createApp } from '../server.js';
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'workshop-'));
 const HTML = '<!doctype html><html><head><title>Tip jar</title></head><body>hi</body></html>';
 
-function setup({ fetchFn, scheduled = [], auto = false, schedule } = {}) {
+function setup({ fetchFn, scheduled = [], auto = false, schedule, wait } = {}) {
   const root = tmp(), store = createStore(path.join(root, 'data'));
   Object.assign(store.config, { autoPost: auto, autoPublish: auto });
   let workshop;
@@ -20,7 +20,7 @@ function setup({ fetchFn, scheduled = [], auto = false, schedule } = {}) {
     snapshot: () => ({ posts: scheduled, accounts: [{ name: 'me', platform: 'YOUTUBE' }] }),
     schedule: schedule ?? (p => { scheduled.push({ ...p, at: new Date(p.at).toISOString(), state: 'scheduled' }); return { job: Promise.resolve() }; }),
   };
-  workshop = createWorkshop({ engine, store, root, posts, pdf: async (html, file) => fs.writeFileSync(file, '%PDF'), fetchFn,
+  workshop = createWorkshop({ engine, store, root, posts, pdf: async (html, file) => fs.writeFileSync(file, '%PDF'), fetchFn, wait,
     shoot: async shots => shots.map(x => { if (x.file) fs.writeFileSync(x.file, 'PNG'); else x.buffer = Buffer.from('PNG'); return x; }) });
   return { root, store, engine, workshop, scheduled };
 }
@@ -180,6 +180,44 @@ test('fully automatic: sites publish and videos get scheduled with no tap', asyn
   assert.ok(s.items.every(i => i.auto && i.status === 'approved'), JSON.stringify(s.items.map(i => [i.status, i.result])));
   assert.equal(scheduled.length, 1);
   assert.equal(calls.length, 14); // the page (5 calls), the store home page, sitemap, robots and IndexNow key files (8), and the IndexNow ping (1)
+});
+
+test('two pages published at the same moment both go live when GitHub says a file changed under them', async () => {
+  const files = {}, conflicted = new Set();
+  let busy = 0, overlap = false;
+  const ok = body => ({ ok: true, status: 200, json: async () => body });
+  const fetchFn = async (url, opts) => {
+    const u = url.replace('https://api.github.com', '').replace(/\?.*/, '');
+    if (u === '/repos/me/sites') return ok({ default_branch: 'main' });
+    if (u.includes('/contents/') && opts.method === 'GET') return files[u] ? ok(files[u]) : { ok: false, status: 404, json: async () => ({}) };
+    if (u.includes('/contents/') && opts.method === 'PUT') {
+      if (busy++) overlap = true;
+      await new Promise(r => setTimeout(r, 1));
+      busy--;
+      const b = JSON.parse(opts.body);
+      // The first write of each file loses a race with someone else, as GitHub reports it.
+      if (!conflicted.has(u)) { conflicted.add(u); files[u] = { sha: 'other', content: Buffer.from('someone else').toString('base64') }; return { ok: false, status: 409, json: async () => ({ message: 'is at other but expected nothing' }) }; }
+      if ((files[u]?.sha ?? undefined) !== b.sha) return { ok: false, status: 409, json: async () => ({ message: `is at ${files[u]?.sha} but expected ${b.sha}` }) };
+      files[u] = { sha: `s${Object.keys(files).length}${Math.random()}`, content: b.content };
+      return ok({ content: files[u] });
+    }
+    if (opts.method === 'GET') return { ok: false, status: 404, json: async () => ({}) };
+    return ok({ html_url: 'https://me.github.io/sites/' });
+  };
+  const { store, engine, workshop } = setup({ fetchFn, auto: true, wait: async () => {} });
+  const logs = [], log = engine.log;
+  engine.log = (id, text) => { logs.push(text); return log(id, text); };
+  fs.writeFileSync(path.join(store.dir, 'github-token.txt'), 'tok');
+  engine.updateSettings({ publishRepo: 'me/sites' });
+  await Promise.all([workshop.build(item()), workshop.build(item({ id: 'efgh5678', title: 'Barbershop fill-ins' }))]);
+  await new Promise(r => setTimeout(r, 100));
+  const cards = engine.snapshot().items.filter(i => i.action?.type === 'publish_site');
+  assert.equal(cards.length, 2);
+  assert.ok(cards.every(c => c.status === 'approved'), JSON.stringify(cards.map(c => [c.status, c.result])));
+  assert.equal(engine.snapshot().built.filter(b => b.published).length, 2);
+  assert.ok(!logs.some(l => /Could not|409/.test(l)), logs.join('\n'));
+  assert.ok(!overlap, 'writes go one at a time');
+  assert.ok(files['/repos/me/sites/contents/tip-jar-abcd/index.html'] && files['/repos/me/sites/contents/barbershop-fill-ins-efgh/index.html']);
 });
 
 test('a token pasted in Settings is saved locally and releases waiting sites', async () => {
