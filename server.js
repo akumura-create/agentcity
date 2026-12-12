@@ -35,7 +35,7 @@ export function createApp({ dataDir, outbox, demo, run, awake, vidiq, windsor, r
   let studio, workshop;
   const isVideoAgent = item => /video/i.test(store.config.agents.find(a => a.id === item.agentId)?.role ?? '');
   engine = createEngine({
-    store, outbox, demo, onChange: push,
+    store, outbox, demo, seedFocus: !demo, onChange: push,
     // Scripts filed by autopilot become videos straight away. Making a video only writes a file.
     onApproved: item => {
       if (isVideoAgent(item) && studio) studio.make(item).catch(() => {});

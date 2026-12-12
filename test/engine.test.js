@@ -351,3 +351,34 @@ test('Echo markets launched products with article pages, and launched ventures w
   assert.match(store.state.ventures.find(v => v.id === 'v2').reason, /No traction/);
   assert.notEqual(store.state.ventures.find(v => v.id === 'v1').status, 'dropped');
 });
+
+test('focus mode: the whole team works on The Walk Desk, other ventures pause, owner-only steps become cards', async () => {
+  const dir = tmp(), store = createStore(dir);
+  store.config.autopilot = true; store.config.autoPost = true; store.config.autoPublish = true;
+  store.state.ventures.push({ id: 'v-old', name: 'Old planner', model: 'printables', status: 'active', thesis: 't', score: 5, createdAt: Date.now() });
+  let n = 0;
+  const run = async ({ prompt }) => {
+    if (prompt.includes('"assignments"')) {
+      assert.match(prompt, /FOCUS/); assert.match(prompt, /The Walk Desk/); assert.match(prompt, /Focus mode/);
+      return JSON.stringify({ headline: 'h', assignments: [{ agent: 'scout', task: 'Research dog walkers', venture: 'Old planner' }, { agent: 'maple', task: 'Breed tote listing' }],
+        ventures: [{ name: 'Brand new idea', model: 'x', thesis: 't' }, { id: 'v-old', status: 'active' }] });
+    }
+    n++;
+    return n === 1 ? '{"title":"Dog walk research","summary":"s","body":"x","needsOwner":""}' : '{"title":"Add the Corgi tote in Printify","summary":"s","body":"x","needsOwner":"Create the product in your Printify account"}';
+  };
+  const engine = createEngine({ store, run, outbox: path.join(dir, 'outbox'), seedFocus: true });
+  const s0 = engine.snapshot();
+  assert.equal(s0.config.focusVenture, 'v-walkdesk');
+  assert.equal(store.state.ventures.find(v => v.id === 'v-old').status, 'paused');
+  engine.updateSettings({ focusStoreUrl: 'https://the-walk-desk.printify.me/' });
+  assert.ok(engine.links().some(l => l.ventureId === 'v-walkdesk' && l.url === 'https://the-walk-desk.printify.me/'));
+  await engine.runShift();
+  const s = engine.snapshot();
+  assert.ok(!s.ventures.some(v => v.name === 'Brand new idea'), 'no new ideas in focus mode');
+  assert.equal(store.state.ventures.find(v => v.id === 'v-old').status, 'paused');
+  assert.ok(s.items.every(i => i.ventureId === 'v-walkdesk'));
+  const card = s.items.find(i => /Corgi/.test(i.title));
+  assert.equal(card.status, 'waiting', 'Printify steps go to the owner instead of being dropped');
+  engine.updateSettings({ focusVenture: '' });
+  assert.equal(store.state.ventures.find(v => v.id === 'v-old').status, 'active', 'paused ventures come back when focus ends');
+});

@@ -167,8 +167,19 @@ function ventures() {
   const order = { proposed: 0, active: 1, testing: 2, idea: 3, paused: 4, dropped: 5, declined: 6 };
   const list = [...S.ventures].sort((a, b) => order[a.status] - order[b.status] || b.score - a.score);
   if (!list.length) return [el('div', { className: 'empty' }, el('b', {}, 'No ventures yet'), 'The next shift starts a portfolio: a store, a flip, a digital product, and more.')];
+  const f = S.config.focusVenture ? venture(S.config.focusVenture) : null;
+  const storeUrl = el('input', { type: 'url', style: 'width:100%', placeholder: 'Paste the store link (https://...)', value: S.config.focusStoreUrl ?? '', maxLength: 300 });
+  const focusCard = f ? el('div', { className: 'card focus' },
+    el('div', { className: 'top' }, el('b', { className: 'grow' }, `Focus: ${f.name}`), el('span', { className: 'stage active' }, 'whole team')),
+    el('p', { className: 'small' }, 'Every agent works only on this. Other ventures are paused, not deleted, and come back when you end focus.'),
+    el('div', { style: 'margin-top:8px' }, storeUrl),
+    el('div', { className: 'row', style: 'margin-top:8px;justify-content:flex-end' },
+      el('button', { onclick: async () => { if (await post('/api/settings', { focusStoreUrl: storeUrl.value.trim() })) toast('Store link saved: videos and pages now point to it'); } }, 'Save link'),
+      el('button', { onclick: async () => { if (await post('/api/settings', { focusVenture: '' })) toast('Focus ended'); } }, 'End focus')),
+    S.config.focusStoreUrl ? null : el('p', { className: 'muted small' }, 'Add the store link so videos and pages send people to it.')) : null;
   return [
-    el('p', { className: 'muted small', style: 'margin:4px 4px 12px' }, 'Each venture is a different way to make money. The team tests cheap ideas, keeps what works and drops what does not.'),
+    focusCard,
+    el('p', { className: 'muted small', style: 'margin:4px 4px 12px' }, f ? 'Paused ventures wait here until focus ends.' : 'Each venture is a different way to make money. The team tests cheap ideas, keeps what works and drops what does not.'),
     ...list.map(v => el('div', { className: 'card', style: v.status === 'dropped' ? 'opacity:.6' : '' },
       el('div', { className: 'top' }, el('b', { className: 'grow' }, v.name), el('span', { className: `stage ${v.status}` }, v.status)),
       el('p', { className: 'muted small' }, v.model),
@@ -179,7 +190,8 @@ function ventures() {
       el('div', { className: 'row small muted' }, el('span', { className: 'grow' }, `Score ${v.score}/10 · ${v.done ?? 0} pieces of work`),
         el('span', {}, v.updatedAt ? ago(v.updatedAt) : '')),
       crew(v),
-      v.nextStep && v.status !== 'dropped' ? el('p', { className: 'small muted', style: 'margin-top:6px' }, `Team's next move: ${v.nextStep}`) : null)),
+      v.nextStep && v.status !== 'dropped' ? el('p', { className: 'small muted', style: 'margin-top:6px' }, `Team's next move: ${v.nextStep}`) : null,
+      !['dropped', 'declined', 'proposed'].includes(v.status) && v.id !== S.config.focusVenture ? el('button', { className: 'small', style: 'margin-top:8px', onclick: async () => { if (await post('/api/settings', { focusVenture: v.id })) toast(`The whole team now works on ${v.name}`); } }, 'Focus the team on this') : null)),
   ];
 }
 
