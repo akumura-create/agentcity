@@ -169,6 +169,7 @@ function ventures() {
   if (!list.length) return [el('div', { className: 'empty' }, el('b', {}, 'No ventures yet'), 'The next shift starts a portfolio: a store, a flip, a digital product, and more.')];
   const f = S.config.focusVenture ? venture(S.config.focusVenture) : null;
   const storeUrl = el('input', { type: 'url', style: 'width:100%', placeholder: 'Paste the store link (https://...)', value: S.config.focusStoreUrl ?? '', maxLength: 300 });
+  const signup = el('input', { type: 'url', style: 'width:100%', placeholder: 'Email signup form (https://app.kit.com/forms/.../subscriptions)', value: S.config.focusSignupAction ?? '', maxLength: 300 });
   const focusCard = f ? el('div', { className: 'card focus' },
     el('div', { className: 'top' }, el('b', { className: 'grow' }, `Focus: ${f.name}`), el('span', { className: 'stage active' }, 'whole team')),
     el('p', { className: 'small' }, 'Every agent works only on this. Other ventures are paused, not deleted, and come back when you end focus.'),
@@ -176,7 +177,14 @@ function ventures() {
     el('div', { className: 'row', style: 'margin-top:8px;justify-content:flex-end' },
       el('button', { onclick: async () => { if (await post('/api/settings', { focusStoreUrl: storeUrl.value.trim() })) toast('Store link saved: videos and pages now point to it'); } }, 'Save link'),
       el('button', { onclick: async () => { if (await post('/api/settings', { focusVenture: '' })) toast('Focus ended'); } }, 'End focus')),
-    S.config.focusStoreUrl ? null : el('p', { className: 'muted small' }, 'Add the store link so videos and pages send people to it.')) : null;
+    S.config.focusStoreUrl ? null : el('p', { className: 'muted small' }, 'Add the store link so videos and pages send people to it.'),
+    el('div', { style: 'margin-top:10px' }, signup),
+    el('div', { className: 'row', style: 'margin-top:8px;justify-content:flex-end' },
+      el('button', { onclick: async () => { if (await post('/api/settings', { focusSignupAction: signup.value.trim() })) toast('Email signup saved: the team builds the signup page next'); } }, 'Save signup form')),
+    el('p', { className: 'muted small' }, S.config.focusSignupAction ? 'Email list is set up. The team builds the signup page and writes the emails.' : 'Email list: follow the card in Needs you, then paste the Kit form address here.'),
+    el('h3', { style: 'margin:12px 0 4px' }, 'Design tests'),
+    ...(S.config.designs?.length ? S.config.designs.slice(0, 8).map((d, n) => el('div', { className: 'row small' }, el('span', { className: 'grow' }, `${n < 2 && d.views ? '★ ' : ''}${d.design}`), el('span', { className: 'muted' }, `${d.videos} video${d.videos === 1 ? '' : 's'} · ${d.views} views`)))
+      : [el('p', { className: 'muted small' }, 'Each week Hana and Scout pick new designs; videos test them and the leaders get more.')])) : null;
   return [
     focusCard,
     el('p', { className: 'muted small', style: 'margin:4px 4px 12px' }, f ? 'Paused ventures wait here until focus ends.' : 'Each venture is a different way to make money. The team tests cheap ideas, keeps what works and drops what does not.'),

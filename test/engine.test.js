@@ -382,3 +382,26 @@ test('focus mode: the whole team works on The Walk Desk, other ventures pause, o
   engine.updateSettings({ focusVenture: '' });
   assert.equal(store.state.ventures.find(v => v.id === 'v-old').status, 'active', 'paused ventures come back when focus ends');
 });
+
+test('focus mode: design tests are tracked per design, and a free email-list card is offered once', async () => {
+  const dir = tmp(), store = createStore(dir);
+  store.config.autopilot = true; store.config.autoPost = true; store.config.autoPublish = true;
+  const run = async ({ prompt }) => prompt.includes('"assignments"')
+    ? (assert.match(prompt, /"design"/), assert.match(prompt, /Design tests/), JSON.stringify({ headline: 'h', assignments: [{ agent: 'scout', task: 'Find what corgi owners share', design: 'Corgi tote' }] }))
+    : '{"title":"Corgi research","summary":"s","body":"x","needsOwner":""}';
+  const engine = createEngine({ store, run, outbox: path.join(dir, 'outbox'), seedFocus: true });
+  await new Promise(r => setTimeout(r, 0));
+  const card = engine.snapshot().items.find(i => i.key === 'walkdesk-email');
+  assert.ok(card && card.status === 'waiting' && card.steps.length >= 4, 'the email-list setup card waits for the owner');
+  await engine.runShift();
+  assert.equal(engine.snapshot().items.find(i => i.title === 'Corgi research').design, 'Corgi tote');
+  engine.addBuilt({ key: 'video:a.mp4', kind: 'video', title: 'A', ventureId: 'v-walkdesk', design: 'Corgi tote' });
+  engine.addBuilt({ key: 'video:b.mp4', kind: 'video', title: 'B', ventureId: 'v-walkdesk', design: 'Dog mom mug' });
+  const designs = engine.snapshot().config.designs;
+  assert.deepEqual(designs.map(d => d.design).sort(), ['Corgi tote', 'Dog mom mug']);
+  engine.updateSettings({ focusSignupAction: 'https://app.kit.com/forms/123/subscriptions' });
+  assert.ok(engine.links().some(l => l.kind === 'signup'));
+  const again = createEngine({ store, run, outbox: path.join(dir, 'outbox'), seedFocus: true });
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(again.snapshot().items.filter(i => i.key === 'walkdesk-email').length, 1, 'never offered twice');
+});
